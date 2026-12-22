@@ -1,0 +1,204 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "How do chargers connect?",
+        "description": "Your network must send global.azure-devices-provisioning.net to Home Assistant. The guide explains how.",
+        "menu_options": {
+          "direct": "Directly to this integration (port 8883 must be free)",
+          "broker": "Through my Mosquitto broker (advanced)"
+        }
+      },
+      "direct": {
+        "title": "Listen for chargers",
+        "data": {
+          "port": "Port",
+          "only_ego": "Only accept EGO chargers"
+        },
+        "data_description": {
+          "port": "Chargers always use 8883. Pick another only if your router redirects 8883 to it.",
+          "only_ego": "Accepts only IDs that start with 584348 (\"XCH\"). Turn off to try another EGO model that is refused."
+        }
+      },
+      "broker": {
+        "title": "Use the Mosquitto broker",
+        "description": "Add the login files from the guide to the Mosquitto app first. Without them the broker refuses chargers.",
+        "data": {
+          "only_ego": "Only accept EGO chargers"
+        },
+        "data_description": {
+          "only_ego": "Accepts only IDs that start with 584348 (\"XCH\"). Turn off to try another EGO model that is refused. The broker's login file has its own rule."
+        }
+      }
+    },
+    "error": {
+      "port_in_use": "Something else uses this port, often the Mosquitto app. Free the port there, or go back and connect through the broker."
+    },
+    "abort": {
+      "mqtt_missing": "Set up the MQTT integration first.",
+      "single_instance_allowed": "Already set up. One setup handles all your chargers."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "only_ego": "Only accept EGO chargers"
+        },
+        "data_description": {
+          "only_ego": "Accepts only IDs that start with 584348 (\"XCH\"). Turn off to try another EGO model that is refused."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "state": {
+        "name": "State",
+        "state": {
+          "no_battery": "No battery",
+          "standby": "Standby",
+          "charging": "Charging",
+          "charged": "Charged",
+          "battery_cooling": "Battery cooling",
+          "error": "Error"
+        }
+      },
+      "percent": {
+        "name": "Battery level"
+      },
+      "voltage": {
+        "name": "Voltage"
+      },
+      "current": {
+        "name": "Current"
+      },
+      "power": {
+        "name": "Power"
+      },
+      "charge_held": {
+        "name": "Charge held"
+      },
+      "temperature": {
+        "name": "Temperature"
+      },
+      "cell_voltage": {
+        "name": "Highest cell voltage"
+      },
+      "battery": {
+        "name": "Battery on charger"
+      },
+      "last_report": {
+        "name": "Last report"
+      },
+      "last_charge_finished": {
+        "name": "Last charge finished"
+      },
+      "last_charge_length": {
+        "name": "Last charge length"
+      },
+      "last_charge_added": {
+        "name": "Last charge added"
+      },
+      "last_charge_current": {
+        "name": "Last charge average current"
+      },
+      "last_charge_temperature": {
+        "name": "Last charge temperature"
+      },
+      "last_charge_cell_start": {
+        "name": "Last charge start cell voltage"
+      },
+      "last_charge_cell_end": {
+        "name": "Last charge end cell voltage"
+      },
+      "delivered": {
+        "name": "Charge delivered"
+      },
+      "charges_seen": {
+        "name": "Charges completed"
+      },
+      "first_used": {
+        "name": "First used"
+      },
+      "own_charging_time": {
+        "name": "Charger's own charging time"
+      },
+      "own_added": {
+        "name": "Charger's own charge added"
+      },
+      "own_started": {
+        "name": "Charger's own charges started"
+      },
+      "own_finished": {
+        "name": "Charger's own charges finished"
+      },
+      "raw_percent": {
+        "name": "Raw battery level"
+      },
+      "raw_4": {
+        "name": "Raw summary byte 4"
+      },
+      "raw_29_31": {
+        "name": "Raw summary bytes 29-31"
+      },
+      "health": {
+        "name": "Health"
+      },
+      "full_capacity": {
+        "name": "Full capacity"
+      },
+      "rated_capacity": {
+        "name": "Rated capacity"
+      },
+      "charges": {
+        "name": "Lifetime charges"
+      },
+      "uses": {
+        "name": "Lifetime uses"
+      },
+      "charging_time": {
+        "name": "Lifetime charging time"
+      },
+      "battery_first_used": {
+        "name": "First used"
+      },
+      "last_used": {
+        "name": "Last used"
+      },
+      "battery_delivered": {
+        "name": "Charge received"
+      },
+      "cycles": {
+        "name": "Equivalent full cycles"
+      }
+    },
+    "binary_sensor": {
+      "battery_present": {
+        "name": "Battery present"
+      },
+      "charging": {
+        "name": "Charging"
+      },
+      "problem": {
+        "name": "Problem"
+      },
+      "connected": {
+        "name": "Connected"
+      }
+    },
+    "event": {
+      "activity": {
+        "name": "Activity",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "battery_inserted": "Battery inserted",
+              "charge_finished": "Charge finished"
+            }
+          }
+        }
+      }
+    }
+  }
+}

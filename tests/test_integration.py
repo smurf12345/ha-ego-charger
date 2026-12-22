@@ -1,0 +1,214 @@
+"""The integration inside Home Assistant, fed by made-up chargers over real TLS connections."""
+import asyncio
+from datetime import timedelta
+import socket
+import ssl
+import struct
+
+import pytest
+from homeassistant import config_entries
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+
+from custom_components.ego_charger.azure import HOST
+from custom_components.ego_charger.const import DOMAIN
+from custom_components.ego_charger.diagnostics import async_get_config_entry_diagnostics
+from custom_components.ego_charger.listener import _packet, _read_packet, _text
+
+from .frames import (BAT_A, BAT_B, CHARGER_1, CHARGER_2, NAME_A, NAME_B, battery_totals, finished, history,
+                     status, totals)
+
+pytestmark = pytest.mark.usefixtures("socket_enabled")
+
+
+@pytest.fixture
+def port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture
+async def entry(hass, port, tmp_path):
+    hass.config.config_dir = str(tmp_path)
+    e = MockConfigEntry(domain=DOMAIN, data={"mode": "direct", "port": port}, options={"only_ego": True})
+    e.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(e.entry_id)
+    await hass.async_block_till_done()
+    yield e
+    if e.state is config_entries.ConfigEntryState.LOADED:
+        await hass.config_entries.async_unload(e.entry_id)
+
+
+class Charger:
+    """Behaves like the real one: registers, logs in again, sends readings."""
+
+    def __init__(self, port, client):
+        self.port, self.client = port, client
+
+    async def _login(self, user):
+        ctx = ssl._create_unverified_context()
+        ctx.maximum_version = ssl.TLSVersion.TLSv1_2
+        ctx.set_ciphers("AES256-SHA256")
+        self.r, self.w = await asyncio.open_connection("127.0.0.1", self.port, ssl=ctx, server_hostname=HOST)
+        self.w.write(_packet(0x10, _text("MQTT") + b"\x04\xc2\0\0" + _text(self.client) + _text(user) + _text("sig")))
+        return (await _read_packet(self.r))[1][1]
+
+    async def connect(self):
+        code = await self._login(f"0ne00000ABC/registrations/{self.client}/api-version=2018-09-01-preview")
+        if code:
+            return code
+        self.w.write(_packet(0x82, b"\0\1" + _text("$dps/registrations/res/#") + b"\0"))
+        assert (await _read_packet(self.r))[0] == 0x90
+        self.w.write(_packet(0x30, _text("$dps/registrations/PUT/iotdps-register/?$rid=1")))
+        assert b"/res/202/?$rid=1&retry-after=3" in (await _read_packet(self.r))[1]
+        self.w.write(_packet(0x30, _text("$dps/registrations/GET/iotdps-get-operationstatus/?$rid=2&operationId=x")))
+        assert self.client.encode() in (await _read_packet(self.r))[1]
+        self.w.write(_packet(0xE0))
+        self.w.close()
+        return await self.hub_login()
+
+    async def hub_login(self):
+        return await self._login(f"{HOST}/{self.client}/?api-version=2017-11-08-preview")
+
+    async def send(self, hass, *frames):
+        for f in frames:
+            self.w.write(_packet(0x32, _text(f"devices/{self.client}/messages/events/") + struct.pack(">H", 7) + f))
+            assert await _read_packet(self.r) == (0x40, b"\0\7")
+        await hass.async_block_till_done()
+
+
+def val(hass, platform, ident, key):
+    eid = er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"{ident}_{key}")
+    assert eid, f"no {platform} {key} for {ident}"
+    s = hass.states.get(eid)
+    return s and s.state
+
+
+async def test_two_chargers_and_a_battery_that_moves(hass, entry, port):
+    a, b = Charger(port, CHARGER_1), Charger(port, CHARGER_2)
+    assert await asyncio.gather(a.connect(), b.connect()) == [0, 0]
+    assert not dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    await a.send(hass, status(CHARGER_1), totals(CHARGER_1))
+    await b.send(hass, status(CHARGER_2, BAT_B, "charging", 80, 56.0, 3.0, 5.0))
+    assert val(hass, "sensor", CHARGER_1, "state") == "no_battery"
+    assert val(hass, "binary_sensor", CHARGER_1, "battery_present") == "off"
+    assert val(hass, "sensor", CHARGER_1, "percent") == "unknown"
+    assert val(hass, "sensor", CHARGER_2, "state") == "charging"
+    assert val(hass, "sensor", CHARGER_2, "power") == "168"
+    assert val(hass, "event", CHARGER_2, "activity") == "unknown"  # already there when we first looked
+
+    await a.send(hass, battery_totals(BAT_A) + history(BAT_A))
+    assert val(hass, "binary_sensor", CHARGER_1, "battery_present") == "on"
+    assert val(hass, "sensor", CHARGER_1, "state") == "unknown"  # until the next report
+    ev = hass.states.get(er.async_get(hass).async_get_entity_id("event", DOMAIN, f"{CHARGER_1}_activity"))
+    assert (ev.attributes["event_type"], ev.attributes["battery"]) == ("battery_inserted", NAME_A)
+    await a.send(hass, status(CHARGER_1, BAT_A, "charging", 60))
+    assert val(hass, "sensor", CHARGER_1, "percent") == "60"
+    assert val(hass, "sensor", NAME_A, "health") == "74"
+    assert [val(hass, "sensor", NAME_A, k) for k in ("charges", "uses")] == ["32", "201"]
+
+    await a.send(hass, finished(CHARGER_1, BAT_A), finished(CHARGER_1, BAT_A))  # sent twice counts once
+    assert val(hass, "sensor", CHARGER_1, "last_charge_added") == "0.6"
+    assert val(hass, "sensor", CHARGER_1, "charges_seen") == "1"
+    assert val(hass, "sensor", NAME_A, "battery_delivered") == "0.6"
+    assert val(hass, "sensor", NAME_A, "cycles") == "0.06"
+
+    await a.send(hass, status(CHARGER_1))
+    await b.send(hass, battery_totals(BAT_A), status(CHARGER_2, BAT_A, "charged", 95))
+    assert val(hass, "sensor", CHARGER_2, "battery") == "BA5600T 3456"
+    assert val(hass, "sensor", CHARGER_1, "battery") == "unknown"
+    devices = {d.name for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)}
+    assert len(devices) == 4, devices
+
+    # restart: saved values come back
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert val(hass, "sensor", NAME_A, "health") == "74"
+    assert val(hass, "sensor", CHARGER_1, "charges_seen") == "1"
+    assert await a.connect() == 0
+    await a.send(hass, status(CHARGER_1, BAT_A))
+    assert val(hass, "sensor", NAME_A, "health") == "74"
+
+
+async def test_reconnect_is_not_offline_but_silence_is(hass, entry, port, freezer):
+    a = Charger(port, CHARGER_1)
+    await a.connect()
+    await a.send(hass, status(CHARGER_1, BAT_A))
+    a.w.close()
+    await hass.async_block_till_done()
+    assert val(hass, "binary_sensor", CHARGER_1, "connected") == "on"
+    assert await a.hub_login() == 0  # the 48-minute login does not register again
+    await a.send(hass, status(CHARGER_1, BAT_A, percent=70))
+    assert val(hass, "sensor", CHARGER_1, "percent") == "70"
+    freezer.tick(timedelta(minutes=13))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert val(hass, "binary_sensor", CHARGER_1, "connected") == "off"
+    assert val(hass, "sensor", CHARGER_1, "percent") == "unavailable"
+    assert val(hass, "sensor", NAME_A, "rated_capacity") == "10.0"
+
+
+async def test_only_ego_checkbox(hass, entry, port):
+    other = "AABBCC05010200000001"
+    assert await Charger(port, other).connect() == 5
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(r["flow_id"], {"only_ego": False})
+    await hass.async_block_till_done()
+    c = Charger(port, other)
+    assert await c.connect() == 0
+    await c.send(hass, b"something else entirely")
+    assert not dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)  # nothing readable: no device
+    await c.send(hass, status(CHARGER_1, BAT_B))
+    assert val(hass, "sensor", other, "state") == "charging"
+
+
+async def test_junk_connections(hass, entry, port):
+    for data in (b"GET / HTTP/1.1\r\n\r\n", b"\x10\xff\xff\xff\xff\xff", b"\x10\x02\0\x99", b"\x30\0"):
+        ctx = ssl._create_unverified_context()
+        r, w = await asyncio.open_connection("127.0.0.1", port, ssl=ctx)
+        w.write(data)
+        assert await asyncio.wait_for(r.read(), 5) == b""
+        w.close()
+    r, w = await asyncio.open_connection("127.0.0.1", port)  # no TLS
+    w.write(b"hello there, no TLS here\r\n")
+    await asyncio.wait_for(r.read(), 5)
+    w.close()
+    a = Charger(port, CHARGER_1)
+    assert await a.connect() == 0
+
+
+async def test_diagnostics_hide_ids(hass, entry, port):
+    a = Charger(port, CHARGER_1)
+    await a.connect()
+    await a.send(hass, status(CHARGER_1, BAT_A), battery_totals(BAT_A), finished(CHARGER_1, BAT_A))
+    text = str(await async_get_config_entry_diagnostics(hass, entry))
+    shown = entry.runtime_data.chargers[CHARGER_1]["status"]["charger_id"]
+    for secret in (CHARGER_1, NAME_A, shown):
+        assert secret not in text
+    assert "battery-1" in text and "charger-1" in text
+
+
+async def test_setup_screens(hass, port, tmp_path):
+    hass.config.config_dir = str(tmp_path)
+    flow = hass.config_entries.flow
+    r = await flow.async_init(DOMAIN, context={"source": "user"})
+    assert r["menu_options"] == ["direct", "broker"]
+    r = await flow.async_configure(r["flow_id"], {"next_step_id": "direct"})
+    with socket.create_server(("0.0.0.0", port)):
+        r = await flow.async_configure(r["flow_id"], {"port": port, "only_ego": True})
+        assert r["errors"] == {"port": "port_in_use"}
+    r = await flow.async_configure(r["flow_id"], {"port": port, "only_ego": False})
+    assert (r["type"], r["data"], r["options"]) == (
+        "create_entry", {"mode": "direct", "port": port}, {"only_ego": False})
+    await hass.async_block_till_done()
+    assert (await flow.async_init(DOMAIN, context={"source": "user"}))["reason"] == "single_instance_allowed"
+    await hass.config_entries.async_unload(r["result"].entry_id)
+
+
+async def test_broker_needs_mqtt(hass):
+    flow = hass.config_entries.flow
+    r = await flow.async_init(DOMAIN, context={"source": "user"})
+    r = await flow.async_configure(r["flow_id"], {"next_step_id": "broker"})
+    assert r["reason"] == "mqtt_missing"
