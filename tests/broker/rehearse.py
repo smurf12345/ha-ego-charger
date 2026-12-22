@@ -63,7 +63,14 @@ async def follow(name, path, until):
                 await asyncio.sleep(0.2)
 
 
-async def inside(e2e, conf, root, path, minutes):
+def states(e2e):
+    try:
+        return {k: v["state"] for k, v in e2e.states().items()}
+    except (OSError, SystemExit):  # Home Assistant is restarting
+        return {}
+
+
+async def inside(e2e, processes, conf, root, path, minutes):
     pathlib.Path(path).unlink(missing_ok=True)
     until = time.time() + minutes * 60
     async with await asyncio.start_unix_server(join(lambda: asyncio.open_connection("127.0.0.1", 8883)), path):
@@ -72,14 +79,22 @@ async def inside(e2e, conf, root, path, minutes):
         async def values():
             before = {}
             while time.time() < until:
-                now = {k: v["state"] for k, v in (await asyncio.to_thread(e2e.states)).items()}
+                now = await asyncio.to_thread(states, e2e)
                 for k in now:
                     if now[k] != before.get(k) and now[k] not in ("unknown", "unavailable"):
                         log("VALUE", k, "=", now[k])
                 before = now
                 await asyncio.sleep(2)
 
-        await asyncio.gather(values(), follow("HA", conf + "/run.log", until), follow("BROKER", root + "/data/log.txt", until))
+        async def keep_running():
+            """A new Home Assistant stops after 5 minutes, to restart with its confirmed web settings."""
+            while time.time() < until:
+                if processes[0].poll() is not None:
+                    log("Home Assistant stopped, code", processes[0].returncode, "- starting it again")
+                    processes[0] = await asyncio.to_thread(e2e.start_ha)
+                await asyncio.sleep(1)
+
+        await asyncio.gather(values(), keep_running(), follow("HA", conf + "/run.log", until), follow("BROKER", root + "/data/log.txt", until))
 
 
 def main():
@@ -89,9 +104,9 @@ def main():
     root, _, conf, _, path, minutes = sys.argv[1:7]
     path = os.path.abspath(path)
     import e2e  # reads the same arguments
-    processes = e2e.set_up("debug", True)
+    processes = list(e2e.set_up("debug", True))
     try:
-        asyncio.run(inside(e2e, conf, root, path, float(minutes)))
+        asyncio.run(inside(e2e, processes, conf, root, path, float(minutes)))
     finally:
         e2e.stop(processes)
 
