@@ -77,11 +77,16 @@ class Hub:
         # Two only while a moved battery's old charger has not reported yet: the newest report is right.
         return self.live(max(on, key=lambda c: self.chargers[c]["last_report"])) if on else None
 
+    def battery_label(self, battery):
+        """Such as "5.0 Ah BA2800T 1234": size once reported, model, last digits of the ID."""
+        b = self.batteries[battery]
+        return " ".join(filter(None, (f"{b['rated_ah']:.1f} Ah" if b.get("rated_ah") else None, b["model"], battery[-4:])))
+
     def battery_name(self, battery):
-        """The user's own name for it, or model and last digits."""
+        """The user's own name for it, or the label."""
         devices = dr.async_entries_for_config_entry(dr.async_get(self.hass), self.entry.entry_id)
         own = next((d.name_by_user for d in devices if (DOMAIN, "battery_" + battery) in d.identifiers), None)
-        return own or f"{self.batteries[battery]['model'] or 'Battery'} {battery[-4:]}"
+        return own or self.battery_label(battery)
 
     @callback
     def message(self, client, payload):
@@ -96,16 +101,27 @@ class Hub:
         c = self.chargers.setdefault(client, {"battery": None, "delivered_ah": 0.0, "charges_seen": 0})
         c["last_report"] = dt_util.utcnow().isoformat()
         self._online[client] = True
+        fresh, sized = [], []
         touched, events = {c["battery"]} - {None}, []  # the one that was on it may be gone now
         for m in msgs:
             if b := m.get("battery_id"):
                 if b not in self.batteries:
                     self.batteries[b] = {"model": m["battery_model"], "delivered_ah": 0.0}
-                    async_dispatcher_send(self.hass, self.signal_new, "battery", b)
+                    fresh.append(b)
                 if m["battery_model"]:
                     self.batteries[b]["model"] = m["battery_model"]
                 touched.add(b)
             getattr(self, "_on_" + m["type"])(client, c, m, events)
+            if m.get("rated_ah") and self.batteries[b].get("rated_ah") != m["rated_ah"]:
+                self.batteries[b]["rated_ah"] = m["rated_ah"]
+                sized.append(b)
+        for b in fresh:
+            async_dispatcher_send(self.hass, self.signal_new, "battery", b)
+        for b in sized:
+            if b not in fresh:  # the size belongs in the name, but comes minutes after the battery itself
+                dr.async_get(self.hass).async_get_or_create(
+                    config_entry_id=self.entry.entry_id, identifiers={(DOMAIN, "battery_" + b)},
+                    name=f"EGO battery {self.battery_label(b)}")
         for b in touched:
             if b in self._tracker.full:
                 self.batteries[b]["full_ah"] = self._tracker.full[b][1]
@@ -137,10 +153,7 @@ class Hub:
         self._place(client, c, m["battery_id"], events, False)
         c["status"] = m
         if m["battery_id"]:
-            b = self.batteries[m["battery_id"]]
-            b["last_percent"] = m["percent"]
-            if m["rated_ah"]:
-                b["rated_ah"] = m["rated_ah"]
+            self.batteries[m["battery_id"]]["last_percent"] = m["percent"]
 
     def _on_battery_totals(self, client, c, m, events):
         if m["battery_id"]:

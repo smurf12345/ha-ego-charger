@@ -117,10 +117,10 @@ async def test_two_chargers_and_a_battery_that_moves(hass, entry, port):
 
     await a.send(hass, status(CHARGER_1))
     await b.send(hass, battery_totals(BAT_A), status(CHARGER_2, BAT_A, "charged", 95))
-    assert val(hass, "sensor", CHARGER_2, "battery") == "BA5600T 3456"
+    assert val(hass, "sensor", CHARGER_2, "battery") == "10.0 Ah BA5600T 3456"
     assert val(hass, "sensor", CHARGER_1, "battery") == "unknown"
     devices = {d.name for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)}
-    assert devices == {"EGO charger 0001", "EGO charger 0002", "EGO battery BA5600T 3456", "EGO battery BA2800T 3457"}
+    assert devices == {"EGO charger 0001", "EGO charger 0002", "EGO battery 10.0 Ah BA5600T 3456", "EGO battery 5.0 Ah BA2800T 3457"}
 
     # restart: saved values come back
     assert await hass.config_entries.async_reload(entry.entry_id)
@@ -163,6 +163,28 @@ async def test_battery_level_only_while_on_a_charger(hass, entry, port, freezer)
     async_fire_time_changed(hass, dt_util.utcnow())
     await hass.async_block_till_done()
     assert levels() == ["unknown", "unknown", "80"]
+
+
+async def test_size_joins_the_name_when_reported(hass, entry, port):
+    a = Charger(port, CHARGER_1)
+    await a.connect()
+    await a.send(hass, battery_totals(BAT_B))
+    reg = dr.async_get(hass)
+
+    def name():
+        return next(d.name for d in dr.async_entries_for_config_entry(reg, entry.entry_id) if "battery" in d.name)
+
+    assert (name(), val(hass, "sensor", CHARGER_1, "battery")) == ("EGO battery BA2800T 3457", "BA2800T 3457")
+    ids = set(hass.states.async_entity_ids())
+    await a.send(hass, status(CHARGER_1, BAT_B, rated=5.0))
+    assert (name(), val(hass, "sensor", CHARGER_1, "battery")) == (
+        "EGO battery 5.0 Ah BA2800T 3457", "5.0 Ah BA2800T 3457")
+    assert set(hass.states.async_entity_ids()) == ids
+    eid = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{NAME_B}_health")
+    assert hass.states.get(eid).name.startswith("EGO battery 5.0 Ah BA2800T 3457")
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert name() == "EGO battery 5.0 Ah BA2800T 3457"
 
 
 async def test_own_battery_name(hass, entry, port):

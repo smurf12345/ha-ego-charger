@@ -15,6 +15,7 @@ It only monitors. No start, stop or charge-limit command is known.
 
 Good to know:
 - A battery's *Battery level* and *Charge held* are *Unknown* when it is not on a charger, because nothing can read it then. *Battery Level (Last Known)* keeps the last reading, so it does not notice use.
+- Batteries are named by size, model and the last digits of their internal ID, such as *5.0 Ah BA2800T 1234*. That ID is not the serial number on the label. The size appears with the first report.
 - Rename a battery on its device page and *Battery on charger* and the events use your name, from the next report on.
 - The charger normally reports every 5 minutes. Removing a battery is only noticed at the next report. So the state can say *Charging* for a few minutes after *Charge finished*.
 - Health appears after a battery has been put on the charger once while this is running.

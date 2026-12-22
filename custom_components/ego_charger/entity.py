@@ -37,10 +37,9 @@ class EgoEntity(Entity):
                 identifiers={(DOMAIN, ident)}, manufacturer="EGO", model="CH7000" if text.startswith("XCH05") else None,
                 name=f"EGO charger {text[-4:]}", serial_number=text)
         else:
-            model = hub.batteries[ident]["model"]
             self._attr_device_info = DeviceInfo(
-                identifiers={(DOMAIN, "battery_" + ident)}, manufacturer="EGO", model=model,
-                name=f"EGO battery {model or ''} {ident[-4:]}".replace("  ", " "), serial_number=ident)
+                identifiers={(DOMAIN, "battery_" + ident)}, manufacturer="EGO", model=hub.batteries[ident]["model"],
+                name=f"EGO battery {hub.battery_label(ident)}", serial_number=ident)
 
     @property
     def data(self):
