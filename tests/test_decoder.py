@@ -52,7 +52,7 @@ class Decode(unittest.TestCase):
     def test_finished(self):
         d, = decode(FINISHED)
         self.assertEqual((d["type"], d["seconds"], d["added_ah"]), ("finished", 760, 0.3))
-        self.assertEqual(d["not_charging_seconds"] + d["charging_seconds"], d["seconds"])
+        self.assertEqual(d["steady_seconds"] + d["fading_seconds"], d["seconds"])
         self.assertEqual((d["cell_volts"], d["temp_f"], d["average_amps"]), ([4.08, 4.18], 67, 1.4))
 
     def test_finished_with_header(self):

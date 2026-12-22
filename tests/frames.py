@@ -53,10 +53,10 @@ def history(battery, record=5, full=7.4):
     return bytes(f)
 
 
-def finished(client, battery, added=0.6, minute=30, header=True, charging=1135):
+def finished(client, battery, added=0.6, minute=30, header=True, steady=5, fading=1135):
     f = bytearray(49)
-    f[4], f[5:7], f[7:9], f[9:11] = 1, _w(398), _w(417), _w(charging + 5)
-    f[11:15], f[15:17], f[17], f[18] = b"\0\0\0\5", _w(charging), 66, round(added * 10)
+    f[4], f[5:7], f[7:9], f[9:11] = 1, _w(398), _w(417), _w(steady + fading)
+    f[11:15], f[15:17], f[17], f[18] = steady.to_bytes(4, "big"), _w(fading), 66, round(added * 10)
     f[19:29], f[32], f[33:38], f[38:48] = battery, 1 if header else 0xA7, bytes([26, 12, 22, 11, minute]), charger_bytes(client)
     if header:  # the charger has been seen sending both forms
         f[:4] = b"\x55\xaa\x31\x13"

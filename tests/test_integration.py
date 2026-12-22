@@ -208,10 +208,12 @@ async def test_both_finish_forms_and_a_full_battery(hass, entry, port):
     await a.send(hass, finished(CHARGER_1, BAT_A, minute=40))
     assert val(hass, "sensor", CHARGER_1, "last_charge_added") == "0.6"
     before = val(hass, "event", CHARGER_1, "activity")
-    await a.send(hass, finished(CHARGER_1, BAT_B, added=0, minute=50, charging=0))  # already full
+    await a.send(hass, finished(CHARGER_1, BAT_B, added=0, minute=50, fading=0))  # already full
     assert val(hass, "sensor", CHARGER_1, "last_charge_added") == "0.6"
     assert val(hass, "sensor", CHARGER_1, "charges_seen") == "2"
     assert val(hass, "event", CHARGER_1, "activity") == before
+    await a.send(hass, finished(CHARGER_1, BAT_A, added=3.8, minute=55, steady=900, fading=1470))
+    assert val(hass, "sensor", CHARGER_1, "last_charge_current") == "5.8"  # over the whole charge
 
 
 async def test_finish_packed_with_other_messages(hass, entry, port):

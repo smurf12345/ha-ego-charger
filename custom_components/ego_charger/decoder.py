@@ -87,13 +87,13 @@ def history(f):
 def summary(f):
     """Sent once when a charge finishes. 49 bytes, with a normal header or with four zeros instead."""
     battery, model = ident(f[19:29])
-    start, secs, charging, added = _time(f[33:38]), _w(f, 9), _w(f, 15), f[18] / 10
+    start, secs, added = _time(f[33:38]), _w(f, 9), f[18] / 10
     end = start and (datetime.fromisoformat(start) + timedelta(seconds=secs)).isoformat()
     return {"type": "finished", "battery_id": battery, "battery_model": model,
             "charger_id": ident(f[38:48])[0], "start": start, "end_estimate": end, "seconds": secs,
-            "not_charging_seconds": int.from_bytes(f[11:15], "big"), "charging_seconds": charging,
+            "steady_seconds": int.from_bytes(f[11:15], "big"), "fading_seconds": _w(f, 15),
             "cell_volts": [_w(f, 5) / 100, _w(f, 7) / 100], "temp_f": f[17], "added_ah": added,
-            "average_amps": round(added * 3600 / charging, 1) if charging else None,
+            "average_amps": round(added * 3600 / secs, 1) if secs else None,
             "raw_4": f[4], "raw_29_31": f[29:32].hex()}  # meaning unknown
 
 

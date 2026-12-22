@@ -93,7 +93,7 @@ One battery (10 Ah) has the top bit set in many of these bytes, so its counts ar
 ## Charge summary, 49 bytes
 Sent once, within about 5 seconds of a charge finishing. **Best "finished" signal.** Two forms with the same layout and CRC-8, both seen from one charger on one day; why it switches is unknown:
 - bytes 0-3 zero and byte 32 `a7` (two charges)
-- the normal header `55 aa 31 13` and byte 32 `01` (once in full; a second one was very likely missed by software that knew only the first form)
+- the normal header `55 aa 31 13` and byte 32 `01` (twice; one more was very likely missed by software that knew only the first form)
 
 **A full battery also gets one,** about 8 seconds after it is put on: 5 seconds long, 0 seconds charging, 0 Ah. That is not a charge.
 
@@ -105,8 +105,8 @@ Every byte is listed.
 | 5-6 | Highest cell voltage at the start x 100 | 398 | 408 | inferred |
 | 7-8 | Highest cell voltage at the end x 100 | 417 | 418 | inferred: matches the status message |
 | 9-10 | Length in seconds | 1140 | 760 | strong inference: matches the clock |
-| 11-14 | Seconds not charging | 5 | 5 | guess: with bytes 15-16 it adds up to the length |
-| 15-16 | Seconds charging | 1135 | 755 | inferred, same reason |
+| 11-14 | Seconds of steady current, before it starts to fade | 5 | 5 | strong inference: a 10 Ah pack put on low gave 900, and its current began to fade then (9.9 A at about 880 s, 5.7 A at about 1180 s). With 15-16 it adds up to the length |
+| 15-16 | Seconds of fading current, until the end | 1135 | 755 | strong inference, same reason (1470 on that pack) |
 | 17 | Temperature in F, probably at the start | 66 | 67 | inferred: matches the first status reading on the 4 Ah pack |
 | 18 | Charge added, Ah x 10 | 6 | 3 | strong inference: matches the change in charge held |
 | 19-28 | Battery internal ID | | | seen |
@@ -116,7 +116,7 @@ Every byte is listed.
 | 38-47 | Charger internal ID | | | seen |
 | 48 | CRC-8 | | | seen |
 
-Calculated by `decoder.py`: `average_amps` (charge added / seconds charging; rough, because charge added comes in 0.1 Ah steps) and `end_estimate` (start + length; up to a minute early, because the start has no seconds).
+Calculated by `decoder.py`: `average_amps` (charge added / length; rough, because charge added comes in 0.1 Ah steps) and `end_estimate` (start + length; up to a minute early, because the start has no seconds).
 
 ## Charger totals, type 0x12, 115 bytes
 Sent on its own 5-minute schedule, and again within about 5 seconds of a charge finishing.
