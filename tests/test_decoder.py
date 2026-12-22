@@ -58,7 +58,12 @@ class Decode(unittest.TestCase):
     def test_joined_hex_and_junk(self):
         self.assertEqual([m["type"] for m in decode(HISTORY + CHARGED)], ["history", "status"])
         self.assertEqual(decode(CHARGED.hex().encode()), decode(CHARGED))
-        self.assertEqual(decode(b"{}"), [])
+        self.assertEqual(decode(b"{}"), [{"type": "unknown", "kind": None, "length": 2}])
+        for p in (CHARGED + FINISHED + CHARGED, FINISHED + CHARGED, CHARGED + FINISHED, CHARGED + b"\0\1" + FINISHED):
+            kinds = [m["type"] for m in decode(p)]
+            self.assertEqual(kinds.count("finished"), 1)
+            self.assertEqual(kinds.count("status"), p.count(CHARGED))
+        self.assertEqual([m["type"] for m in decode(FINISHED[:-1] + b"\x01")], ["unknown"])
         self.assertEqual(decode(CHARGED[:-1] + b"\x00")[0]["reason"], "checksum")
         self.assertEqual(decode(CHARGED[:20])[0]["reason"], "cut short")
 

@@ -103,7 +103,7 @@ async def test_two_chargers_and_a_battery_that_moves(hass, entry, port):
     assert val(hass, "binary_sensor", CHARGER_1, "battery_present") == "on"
     assert val(hass, "sensor", CHARGER_1, "state") == "unknown"  # until the next report
     ev = hass.states.get(er.async_get(hass).async_get_entity_id("event", DOMAIN, f"{CHARGER_1}_activity"))
-    assert (ev.attributes["event_type"], ev.attributes["battery"]) == ("battery_inserted", NAME_A)
+    assert [ev.attributes[k] for k in ("event_type", "battery", "battery_id")] == ["battery_inserted", "BA5600T 3456", NAME_A]
     await a.send(hass, status(CHARGER_1, BAT_A, "charging", 60))
     assert val(hass, "sensor", CHARGER_1, "percent") == "60"
     assert val(hass, "sensor", NAME_A, "health") == "74"
@@ -130,6 +130,60 @@ async def test_two_chargers_and_a_battery_that_moves(hass, entry, port):
     assert await a.connect() == 0
     await a.send(hass, status(CHARGER_1, BAT_A))
     assert val(hass, "sensor", NAME_A, "health") == "74"
+
+
+async def test_battery_level_only_while_on_a_charger(hass, entry, port, freezer):
+    keys = ("battery_percent", "battery_charge_held", "last_percent")
+
+    def levels():
+        return [val(hass, "sensor", NAME_A, k) for k in keys]
+
+    a, b = Charger(port, CHARGER_1), Charger(port, CHARGER_2)
+    await a.connect()
+    await b.connect()
+    await a.send(hass, battery_totals(BAT_A))
+    assert levels() == ["unknown"] * 3  # announced, but not measured yet
+    await a.send(hass, status(CHARGER_1, BAT_A, percent=60))
+    assert levels() == ["60", "3.0", "60"]
+    freezer.tick(5)
+    await b.send(hass, battery_totals(BAT_A), status(CHARGER_2, BAT_A, percent=70))  # moved; a has not noticed
+    assert levels() == ["70", "3.0", "70"]
+    freezer.tick(5)
+    await a.send(hass, status(CHARGER_1))
+    assert levels() == ["70", "3.0", "70"]
+    await b.send(hass, status(CHARGER_2))
+    assert levels() == ["unknown", "unknown", "70"]
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert levels() == ["unknown", "unknown", "70"]
+    await a.connect()
+    await a.send(hass, status(CHARGER_1, BAT_A, percent=80))
+    assert levels()[0] == "80"
+    freezer.tick(timedelta(minutes=13))  # the charger goes silent
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert levels() == ["unknown", "unknown", "80"]
+
+
+async def test_own_battery_name(hass, entry, port):
+    a = Charger(port, CHARGER_1)
+    await a.connect()
+    await a.send(hass, status(CHARGER_1, BAT_A))
+    reg = dr.async_get(hass)
+    device = next(d for d in dr.async_entries_for_config_entry(reg, entry.entry_id) if "battery" in d.name)
+    reg.async_update_device(device.id, name_by_user="Mower")
+    await a.send(hass, finished(CHARGER_1, BAT_A), status(CHARGER_1, BAT_A))
+    assert val(hass, "sensor", CHARGER_1, "battery") == "Mower"
+    ev = hass.states.get(er.async_get(hass).async_get_entity_id("event", DOMAIN, f"{CHARGER_1}_activity"))
+    assert (ev.attributes["event_type"], ev.attributes["battery"]) == ("charge_finished", "Mower")
+
+
+async def test_finish_packed_with_other_messages(hass, entry, port):
+    a = Charger(port, CHARGER_1)
+    await a.connect()
+    await a.send(hass, status(CHARGER_1, BAT_A), totals(CHARGER_1) + finished(CHARGER_1, BAT_A))
+    assert val(hass, "sensor", CHARGER_1, "last_charge_added") == "0.6"
+    assert val(hass, "sensor", CHARGER_1, "charges_seen") == "1"
 
 
 async def test_reconnect_is_not_offline_but_silence_is(hass, entry, port, freezer):

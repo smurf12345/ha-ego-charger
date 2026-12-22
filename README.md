@@ -9,11 +9,13 @@ It only monitors. No start, stop or charge-limit command is known.
 ## What you get
 **Each charger:** state, battery level, voltage, current, power, charge held, temperature, which battery is on it, and the last charge (when, how long, how much). Several chargers are fine; each appears by itself on its first report.
 
-**Each battery,** whichever charger it is on: health, full and rated capacity, lifetime charges and uses, charging time, first and last use, and equivalent full cycles counted from installation.
+**Each battery,** whichever charger it is on: battery level and charge held while it is on a charger, the last known level, health, full and rated capacity, lifetime charges and uses, charging time, first and last use, and equivalent full cycles counted from installation.
 
 **For automations:** the *Activity* event fires on *Battery inserted* and *Charge finished*, both within seconds.
 
 Good to know:
+- A battery's *Battery level* and *Charge held* are *Unknown* when it is not on a charger, because nothing can read it then. *Battery Level (Last Known)* keeps the last reading, so it does not notice use.
+- Rename a battery on its device page and *Battery on charger* and the events use your name, from the next report on.
 - The charger normally reports every 5 minutes. Removing a battery is only noticed at the next report. So the state can say *Charging* for a few minutes after *Charge finished*.
 - Health appears after a battery has been put on the charger once while this is running.
 - Lifetime counts are missing for some batteries, which send them in a form we can't read yet.
@@ -64,7 +66,7 @@ If setup says the port is in use, it is usually the Mosquitto app. If none of yo
 1. Wait 6 minutes, or unplug the charger for 10 seconds.
 2. From a computer on the charger's network, look up `global.azure-devices-provisioning.net`. With a charger-only rule, check the DNS server's log instead: the answer must be Home Assistant's address.
 3. Look for *Refused a login* in the Home Assistant log. That is a charger with a different ID; see the option above.
-4. Turn on debug logging for the integration and look for connections.
+4. Turn on debug logging for the integration and look for connections. It also logs every raw message, which contains the IDs of your charger and batteries: remove those before sharing a log.
 
 ## Help wanted
 - **Other EGO chargers:** open an issue with the *Another EGO charger* form.

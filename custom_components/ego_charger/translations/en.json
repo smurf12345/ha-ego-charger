@@ -175,6 +175,15 @@
       },
       "cycles": {
         "name": "Equivalent full cycles"
+      },
+      "battery_percent": {
+        "name": "Battery level"
+      },
+      "battery_charge_held": {
+        "name": "Charge held"
+      },
+      "last_percent": {
+        "name": "Battery Level (Last Known)"
       }
     },
     "binary_sensor": {

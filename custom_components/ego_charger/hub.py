@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 import logging
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
@@ -61,6 +62,8 @@ class Hub:
             if (now := self.connected(c)) != self._online.get(c):
                 self._online[c] = now
                 async_dispatcher_send(self.hass, self.signal("charger", c))
+                if b := self.chargers[c]["battery"]:
+                    async_dispatcher_send(self.hass, self.signal("battery", b))
 
     def live(self, client):
         """The last status, if it is current and about the battery that is on the charger now."""
@@ -68,18 +71,32 @@ class Hub:
         s = c.get("status")
         return s if s and self.connected(client) and s["battery_id"] == c.get("battery") else None
 
+    def live_battery(self, battery):
+        """The last status about this battery while it is on a charger, or None."""
+        on = [c for c, d in self.chargers.items() if d["battery"] == battery and self.live(c)]
+        # Two only while a moved battery's old charger has not reported yet: the newest report is right.
+        return self.live(max(on, key=lambda c: self.chargers[c]["last_report"])) if on else None
+
+    def battery_name(self, battery):
+        """The user's own name for it, or model and last digits."""
+        devices = dr.async_entries_for_config_entry(dr.async_get(self.hass), self.entry.entry_id)
+        own = next((d.name_by_user for d in devices if (DOMAIN, "battery_" + battery) in d.identifiers), None)
+        return own or f"{self.batteries[battery]['model'] or 'Battery'} {battery[-4:]}"
+
     @callback
     def message(self, client, payload):
         """One raw message from a charger."""
-        msgs = [m for m in self._tracker.feed(payload) if m["type"] not in ("invalid", "unknown")]
+        found = self._tracker.feed(payload)
+        if _LOGGER.isEnabledFor(logging.DEBUG):
+            _LOGGER.debug("Message %s: %s", [m["type"] for m in found], payload.hex())
+        msgs = [m for m in found if m["type"] not in ("invalid", "unknown")]
         if not msgs:
-            _LOGGER.debug("Nothing readable in %s bytes from a charger", len(payload))
             return
         new = client not in self.chargers
         c = self.chargers.setdefault(client, {"battery": None, "delivered_ah": 0.0, "charges_seen": 0})
         c["last_report"] = dt_util.utcnow().isoformat()
         self._online[client] = True
-        touched, events = set(), []
+        touched, events = {c["battery"]} - {None}, []  # the one that was on it may be gone now
         for m in msgs:
             if b := m.get("battery_id"):
                 if b not in self.batteries:
@@ -112,13 +129,18 @@ class Hub:
         again = announced and (last is None or now - last > timedelta(seconds=60))
         if (changed and (known or announced)) or again:
             self._inserted_at[client] = now
-            events.append((EVENT_INSERTED, {"battery": battery, "model": self.batteries[battery]["model"]}))
+            events.append((EVENT_INSERTED, {
+                "battery": self.battery_name(battery), "battery_id": battery,
+                "model": self.batteries[battery]["model"]}))
 
     def _on_status(self, client, c, m, events):
         self._place(client, c, m["battery_id"], events, False)
         c["status"] = m
-        if m["battery_id"] and m["rated_ah"]:
-            self.batteries[m["battery_id"]]["rated_ah"] = m["rated_ah"]
+        if m["battery_id"]:
+            b = self.batteries[m["battery_id"]]
+            b["last_percent"] = m["percent"]
+            if m["rated_ah"]:
+                b["rated_ah"] = m["rated_ah"]
 
     def _on_battery_totals(self, client, c, m, events):
         if m["battery_id"]:
@@ -141,5 +163,6 @@ class Hub:
         if m["battery_id"]:
             b = self.batteries[m["battery_id"]]
             b["delivered_ah"] = round(b["delivered_ah"] + m["added_ah"], 1)
-        events.append((EVENT_FINISHED, {"battery": m["battery_id"], "model": m["battery_model"],
-                                        "added_ah": m["added_ah"], "seconds": m["seconds"]}))
+        events.append((EVENT_FINISHED, {
+            "battery": self.battery_name(m["battery_id"]) if m["battery_id"] else None, "battery_id": m["battery_id"],
+            "model": m["battery_model"], "added_ah": m["added_ah"], "seconds": m["seconds"]}))

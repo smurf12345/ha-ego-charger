@@ -44,8 +44,11 @@ def _power(hub, i, d):
 
 
 def _battery(hub, i, d):
-    b = d["battery"]
-    return f"{hub.batteries[b]['model'] or 'Battery'} {b[-4:]}" if b else None
+    return hub.battery_name(d["battery"]) if d["battery"] else None
+
+
+def _on_charger(key):
+    return lambda hub, i, d: (hub.live_battery(i) or {}).get(key)
 
 
 def _health(hub, i, d):
@@ -98,6 +101,11 @@ CHARGER = (
 )
 
 BATTERY = (
+    # Known only while the battery is on a charger; an old value would look current.
+    _sensor("battery_percent", _on_charger("percent"), D.BATTERY, PERCENTAGE),
+    _sensor("battery_charge_held", _on_charger("charge_ah"), unit=AH),
+    # No battery device class: low-battery alerts must not use an old value.
+    _sensor("last_percent", lambda h, i, d: d.get("last_percent"), None, PERCENTAGE, icon="mdi:battery-clock"),
     _sensor("health", _health, None, PERCENTAGE),
     _sensor("full_capacity", lambda h, i, d: d.get("full_ah"), unit=AH),
     _sensor("rated_capacity", lambda h, i, d: d.get("rated_ah"), unit=AH, state=None, entity_category=DIAG),

@@ -91,7 +91,7 @@ Sent once when a battery is inserted, in the same message as the newest history 
 One battery (10 Ah) has the top bit set in many of these bytes, so its counts are not decoded yet. Bytes 26-27 also rose by one over the charge, and the values at 98-101 and 102-105 rose by 594 and 192 (786 together), so they are probably charging seconds split into ranges. The rest is not decoded.
 
 ## Charge summary, 49 bytes
-Sent once, within about 5 seconds of a charge finishing (seen on two of two charges). **Best "finished" signal.** Every byte is listed.
+Sent once, within about 5 seconds of a charge finishing (seen alone on two of three charges). On the third nothing was recognised, although the charger's own finish count went up; that software would have missed a summary packed behind another message, and the raw bytes were not saved. So look for it anywhere in a payload. **Best "finished" signal.** Every byte is listed.
 | Byte | Meaning | 4 Ah pack | 5 Ah pack | Basis |
 |---|---|---|---|---|
 | 0-3 | Always zero | 0 | 0 | seen |

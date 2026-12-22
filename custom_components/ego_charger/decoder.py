@@ -103,6 +103,10 @@ def totals(f):
             "first_used": _time(f[99:104])}
 
 
+def _is_summary(f):
+    return len(f) == 49 and f[:4] == bytes(4) and f[32] == 0xA7 and crc8(f[:-1]) == f[-1]
+
+
 def decode(p):
     """One MQTT payload (raw bytes or hex text) -> list of decoded messages."""
     try:
@@ -111,10 +115,15 @@ def decode(p):
             p = bytes.fromhex(t)
     except UnicodeDecodeError:
         pass
-    if len(p) == 49 and p[:2] == b"\0\0" and p[32] == 0xA7 and crc8(p[:-1]) == p[-1]:
-        return [summary(p)]
-    out, i = [], 0
-    while p[i:i + 2] == b"\x55\xaa" and i + 4 <= len(p):
+    out, i, skipped = [], 0, 0
+    while i < len(p):  # one payload can hold several messages, of either kind
+        if _is_summary(p[i:i + 49]):
+            out.append(summary(p[i:i + 49]))
+            i += 49
+            continue
+        if p[i:i + 2] != b"\x55\xaa" or i + 4 > len(p):
+            i, skipped = i + 1, skipped + 1
+            continue
         n, kind = p[i + 2], p[i + 3]  # length, type
         f = p[i:i + n]
         if n < 6 or len(f) != n:
@@ -141,6 +150,8 @@ def decode(p):
             out.append(m)
         else:
             out.append({"type": "unknown", "kind": kind, "length": n})
+    if skipped:
+        out.append({"type": "unknown", "kind": None, "length": skipped})
     return out
 
 
