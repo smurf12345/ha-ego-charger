@@ -134,6 +134,9 @@ Sent on its own 5-minute schedule, and again within about 5 seconds of a charge 
 ## Reporting rate (seen)
 Every 5 s for about 5.5 min after connecting, then every 5 min. A new connection restarts the 5 s rate without a power cycle, so closing the connection could be used to get fast updates; after a server restart the charger took about 5 min to come back (seen once; its totals had gone back to earlier values. The cause is unconfirmed: it may have restarted itself after losing the connection, or the battery may have been handled around then). It has also reconnected once without any restart and kept its totals. It does not send the battery history again on reconnecting. EGO's app asked the cloud to "accelerate" every 4 min while open; what the cloud sent to the charger is unknown.
 
+## Encryption (seen)
+TLS 1.2. The charger offers only `AES256-SHA256`, `AES256-SHA`, `AES128-SHA256` and `AES128-SHA`, so the server needs an **RSA** certificate; ECDSA cannot work. A self-signed one is accepted. It sends the server name.
+
 ## Logging in again (seen)
 The password is an Azure shared access signature. It is valid for one hour, and the charger replaces it after 48 minutes: it disconnects cleanly and logs in again within a second or so, without registering again (seen once, 48 min 1 s after the login before). This matches Microsoft's documentation for its device software. So a fixed user name and password on a normal broker cannot work, and a short disconnect is normal.
 
