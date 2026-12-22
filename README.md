@@ -6,7 +6,7 @@ EGO's old app and cloud service for these chargers are gone, but the charger sti
 
 > **Early version.** Tested with one real charger and two batteries. This is an unofficial project, not connected to EGO or Chervon.
 
-**Contents:** [Supported devices](#supported-devices) · [What you get](#what-you-get) · [Prerequisites](#prerequisites) · [Installation](#installation) · [Connect the charger](#connect-the-charger) · [Configuration](#configuration) · [Example](#example-automation) · [Known limitations](#known-limitations) · [Troubleshooting](#troubleshooting) · [Removal](#removing-the-integration)
+**Contents:** [Supported devices](#supported-devices) · [What you get](#what-you-get) · [Prerequisites](#prerequisites) · [Installation](#installation) · **[Configuration](#configuration)** · [Connect the charger](#connect-the-charger-dns) · [Example](#example-automation) · [Known limitations](#known-limitations) · [Troubleshooting](#troubleshooting) · [Removal](#removing-the-integration)
 
 ## Supported devices
 
@@ -120,9 +120,81 @@ You need [HACS](https://hacs.xyz/). Use this button to open the repository in HA
 2. Copy its folder `custom_components/ego_charger` into the `custom_components` folder of your Home Assistant configuration.
 3. Restart Home Assistant.
 
-## Connect the charger
+## Configuration
 
-The charger looks up the name `global.azure-devices-provisioning.net`. You need to make that name lead to:
+Once the integration is [installed](#installation), add it to Home Assistant with this button:
+
+[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ego_charger)
+
+<details>
+<summary>Manual configuration steps</summary>
+
+1. Go to **Settings** > **Devices & services**.
+2. In the bottom right corner, select **Add integration**.
+3. Search for **EGO Charger** and select it.
+4. Follow the instructions on screen.
+</details>
+
+Setup first asks **How do chargers connect?** Follow the steps for the way you chose under [Prerequisites](#prerequisites):
+
+| Way | Choose in setup | Port | DNS leads to |
+|---|---|---|---|
+| [A. Direct](#a-direct) | **Directly to this integration** | `8883` | Home Assistant |
+| [B. Pass-through](#b-direct-with-a-pass-through) | **Directly to this integration** | `18883` | The other machine |
+| [C. Mosquitto](#c-through-mosquitto) | **Through my Mosquitto broker** | Not asked | Home Assistant |
+
+### A. Direct
+
+1. Free port 8883 if the Mosquitto app has it: open the app, go to **Configuration** > **Network**, clear port 8883, save and restart the app.
+2. Select the button above and choose **Directly to this integration**.
+3. Leave **Port** at `8883` and **Accept charger IDs starting with** at `584348`. Select **Submit**.
+4. [Set up DNS](#connect-the-charger-dns) so the name leads to **Home Assistant**.
+5. Unplug the charger for 10 seconds.
+
+### B. Direct, with a pass-through
+
+Mosquitto is not changed. The other machine needs Python 3.11 or newer and must always be on.
+
+1. Select the button above and choose **Directly to this integration**.
+2. Set **Port** to `18883`. Leave **Accept charger IDs starting with** at `584348`. Select **Submit**.
+3. Copy [`forward.py`](passthrough/forward.py) to the other machine and start it there, with Home Assistant's IP address:
+   ```
+   python3 forward.py 8883 HOME_ASSISTANT_IP 18883
+   ```
+4. [Set up DNS](#connect-the-charger-dns) so the name leads to **the other machine**.
+5. Unplug the charger for 10 seconds. The script prints `connected` when it arrives.
+6. Make the script [start at boot](passthrough/README.md#start-it-at-boot).
+
+### C. Through Mosquitto
+
+Advanced: a mistake can stop the broker, and with it all your MQTT devices. **Read the [Mosquitto guide](mosquitto/README.md) first**; it has the full commands and how to undo everything. In short:
+
+1. Make sure the [MQTT integration](https://www.home-assistant.io/integrations/mqtt/) is set up, and back up the Mosquitto app.
+2. Copy the login files from [`mosquitto/`](mosquitto) to `/share/mosquitto/`.
+3. Check that the app has an **RSA** certificate, or make a separate one. Chargers can't use the newer ECDSA type.
+4. In the app's configuration, turn on **customize**, save and restart the app. Check that your MQTT devices are back.
+5. Select the button above and choose **Through my Mosquitto broker**. Leave **Accept charger IDs starting with** at `584348`. Select **Submit**.
+6. [Set up DNS](#connect-the-charger-dns) so the name leads to **Home Assistant**.
+7. Unplug the charger for 10 seconds.
+
+### After any of them
+
+The charger should appear within a few minutes, with no battery needed. If it doesn't, see [Troubleshooting](#no-charger-appears).
+
+### Setup fields
+
+| Field | What to enter |
+|---|---|
+| **Port** (A and B) | The port on Home Assistant where the integration listens. The charger itself always uses 8883, so another port only works with something that passes 8883 on to it |
+| **Accept charger IDs starting with** | `584348` fits the known EGO chargers. To try another model, enter the start of its ID. A full ID allows only that charger, and an empty field allows any |
+
+### Options
+
+To change the accepted IDs later, go to **Settings** > **Devices & services** > **EGO Charger** and select **Configure**. To change the port or the way of connecting, remove the integration and add it again. That resets the values counted since installation.
+
+## Connect the charger (DNS)
+
+This is the DNS step in each walkthrough above. The charger looks up the name `global.azure-devices-provisioning.net`. You need to make that name lead to:
 - **Home Assistant's** address, for A and C
 - **the other machine's** address, for B
 
@@ -144,34 +216,6 @@ If another smart device stops working afterwards, undo this first.
 If the charger is on a separate network (VLAN), let it reach that address on TCP port 8883.
 
 > **Never open port 8883 to the internet.** The charger's login can't be checked, so anyone who reaches the port could send false readings.
-
-## Configuration
-
-For B or C, follow the steps in the [pass-through](passthrough/README.md) or [Mosquitto](mosquitto/README.md) guide first. Then add the **EGO Charger** integration with this button:
-
-[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ego_charger)
-
-<details>
-<summary>Manual configuration steps</summary>
-
-1. Go to **Settings** > **Devices & services**.
-2. In the bottom right corner, select **Add integration**.
-3. Search for **EGO Charger** and select it.
-4. Follow the instructions on screen.
-</details>
-
-**How do chargers connect?** Choose **Directly to this integration** for A and B, or **Through my Mosquitto broker** for C.
-
-| Field | What to enter |
-|---|---|
-| **Port** (A and B) | `8883` for A. For B, the port the pass-through sends to, such as `18883` |
-| **Accept charger IDs starting with** | Leave `584348` for the known EGO chargers. To try another model, enter the start of its ID. A full ID allows only that charger, and an empty field allows any |
-
-Then **unplug the charger for 10 seconds.** It should appear within a few minutes, with no battery needed.
-
-### Options
-
-To change the accepted IDs later, go to **Settings** > **Devices & services** > **EGO Charger** and select **Configure**. To change the port or the way of connecting, remove the integration and add it again. That resets the values counted since installation.
 
 ## Example automation
 
