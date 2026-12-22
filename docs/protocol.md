@@ -22,7 +22,7 @@ Press the Wi-Fi button. The charger opens the network `EGO Power+ 700W Charger` 
 | 0x12 | 115 | Charger totals | CRC-8/MAXIM, 1 byte |
 | 0x37 | 186 | Battery totals | CRC-16/XMODEM, 2 bytes |
 | 0x3a | 123 | Battery history record | CRC-16/XMODEM, 2 bytes |
-| none | 49 | Charge summary; starts with zeros instead of `55 aa` | CRC-8/MAXIM, 1 byte |
+| 0x13, or none | 49 | Charge summary; sometimes four zeros instead of the header | CRC-8/MAXIM, 1 byte |
 
 About 9% of captured history records fail their checksum and are ignored; the reason is unknown.
 
@@ -91,10 +91,16 @@ Sent once when a battery is inserted, in the same message as the newest history 
 One battery (10 Ah) has the top bit set in many of these bytes, so its counts are not decoded yet. Bytes 26-27 also rose by one over the charge, and the values at 98-101 and 102-105 rose by 594 and 192 (786 together), so they are probably charging seconds split into ranges. The rest is not decoded.
 
 ## Charge summary, 49 bytes
-Sent once, within about 5 seconds of a charge finishing (seen alone on two of three charges). On the third nothing was recognised, although the charger's own finish count went up; that software would have missed a summary packed behind another message, and the raw bytes were not saved. So look for it anywhere in a payload. **Best "finished" signal.** Every byte is listed.
+Sent once, within about 5 seconds of a charge finishing. **Best "finished" signal.** Two forms with the same layout and CRC-8, both seen from one charger on one day; why it switches is unknown:
+- bytes 0-3 zero and byte 32 `a7` (two charges)
+- the normal header `55 aa 31 13` and byte 32 `01` (once in full; a second one was very likely missed by software that knew only the first form)
+
+**A full battery also gets one,** about 8 seconds after it is put on: 5 seconds long, 0 seconds charging, 0 Ah. That is not a charge.
+
+Every byte is listed.
 | Byte | Meaning | 4 Ah pack | 5 Ah pack | Basis |
 |---|---|---|---|---|
-| 0-3 | Always zero | 0 | 0 | seen |
+| 0-3 | Zeros, or the normal header | 0 | 0 | seen |
 | 4 | Unknown, always 1 so far | 1 | 1 | unknown |
 | 5-6 | Highest cell voltage at the start x 100 | 398 | 408 | inferred |
 | 7-8 | Highest cell voltage at the end x 100 | 417 | 418 | inferred: matches the status message |
@@ -105,7 +111,7 @@ Sent once, within about 5 seconds of a charge finishing (seen alone on two of th
 | 18 | Charge added, Ah x 10 | 6 | 3 | strong inference: matches the change in charge held |
 | 19-28 | Battery internal ID | | | seen |
 | 29-31 | Unknown, always zero so far | 0 | 0 | unknown |
-| 32 | `a7`, marks the date | | | seen |
+| 32 | `a7` in the form with zeros, `01` in the form with a header; meaning unknown | | | seen |
 | 33-37 | Start time, to the minute (UTC) | | | seen |
 | 38-47 | Charger internal ID | | | seen |
 | 48 | CRC-8 | | | seen |

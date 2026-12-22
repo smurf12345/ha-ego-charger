@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 MODELS = {("BA", 9): "BA2800T", ("BA", 11): "BA5600T", ("BA", 15): "BA2242T", ("CH", 5): "CH7000"}
 STATUS, TOTALS, BATTERY_TOTALS, HISTORY = 0x11, 0x12, 0x37, 0x3A
+SUMMARY = 0x13
 
 
 def crc8(b):
@@ -84,7 +85,7 @@ def history(f):
 
 
 def summary(f):
-    """Sent once when a charge finishes. 49 bytes, without the usual 55 aa header."""
+    """Sent once when a charge finishes. 49 bytes, with a normal header or with four zeros instead."""
     battery, model = ident(f[19:29])
     start, secs, charging, added = _time(f[33:38]), _w(f, 9), _w(f, 15), f[18] / 10
     end = start and (datetime.fromisoformat(start) + timedelta(seconds=secs)).isoformat()
@@ -130,13 +131,15 @@ def decode(p):
             out.append({"type": "invalid", "reason": "cut short", "kind": kind})
             break
         i += n
-        ok = crc8(f[:-1]) == f[-1] if kind in (STATUS, TOTALS) else crc16(f[:-2]) == _w(f, n - 2)
+        ok = crc8(f[:-1]) == f[-1] if kind in (STATUS, TOTALS, SUMMARY) else crc16(f[:-2]) == _w(f, n - 2)
         if not ok:
             out.append({"type": "invalid", "reason": "checksum", "kind": kind})
         elif kind == STATUS and n == 48:
             out.append(status(f))
         elif kind == HISTORY and n == 123:
             out.append(history(f))
+        elif kind == SUMMARY and n == 49:
+            out.append(summary(f))
         elif kind == TOTALS and n == 115:
             out.append(totals(f))
         elif kind == BATTERY_TOTALS and n == 186:

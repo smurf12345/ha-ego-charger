@@ -178,6 +178,20 @@ async def test_own_battery_name(hass, entry, port):
     assert (ev.attributes["event_type"], ev.attributes["battery"]) == ("charge_finished", "Mower")
 
 
+async def test_both_finish_forms_and_a_full_battery(hass, entry, port):
+    a = Charger(port, CHARGER_1)
+    await a.connect()
+    await a.send(hass, battery_totals(BAT_A), finished(CHARGER_1, BAT_A, added=0.3, header=False))
+    assert val(hass, "sensor", CHARGER_1, "last_charge_added") == "0.3"
+    await a.send(hass, finished(CHARGER_1, BAT_A, minute=40))
+    assert val(hass, "sensor", CHARGER_1, "last_charge_added") == "0.6"
+    before = val(hass, "event", CHARGER_1, "activity")
+    await a.send(hass, finished(CHARGER_1, BAT_B, added=0, minute=50, charging=0))  # already full
+    assert val(hass, "sensor", CHARGER_1, "last_charge_added") == "0.6"
+    assert val(hass, "sensor", CHARGER_1, "charges_seen") == "2"
+    assert val(hass, "event", CHARGER_1, "activity") == before
+
+
 async def test_finish_packed_with_other_messages(hass, entry, port):
     a = Charger(port, CHARGER_1)
     await a.connect()

@@ -154,6 +154,8 @@ class Hub:
         c["totals"] = m
 
     def _on_finished(self, client, c, m, events):
+        if not m["charging_seconds"]:
+            return  # a full battery was put on: the charger looked for 5 seconds and added nothing
         last = c.get("finished")
         if last and (last["start"], last["battery_id"]) == (m["start"], m["battery_id"]):
             return  # the same charge, sent again

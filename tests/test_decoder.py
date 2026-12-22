@@ -55,6 +55,11 @@ class Decode(unittest.TestCase):
         self.assertEqual(d["not_charging_seconds"] + d["charging_seconds"], d["seconds"])
         self.assertEqual((d["cell_volts"], d["temp_f"], d["average_amps"]), ([4.08, 4.18], 67, 1.4))
 
+    def test_finished_with_header(self):
+        p = b"\x55\xaa\x31\x13" + FINISHED[4:32] + b"\x01" + FINISHED[33:48]
+        self.assertEqual(decode(p + bytes([crc8(p)])), decode(FINISHED))
+        self.assertEqual(decode(p + bytes([crc8(p) ^ 1]))[0]["reason"], "checksum")
+
     def test_joined_hex_and_junk(self):
         self.assertEqual([m["type"] for m in decode(HISTORY + CHARGED)], ["history", "status"])
         self.assertEqual(decode(CHARGED.hex().encode()), decode(CHARGED))
