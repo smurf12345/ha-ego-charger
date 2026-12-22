@@ -83,7 +83,7 @@ So the level of a battery you just put on can take up to 5 minutes to appear, an
 1. **The charger is already on your Wi-Fi.** Connecting it without the old app is not solved yet.
 2. **You can change DNS on your network,** in your router, firewall, AdGuard Home or Pi-hole.
 3. **Home Assistant 2026.10 or newer.** Tested on 2026.12.
-4. **Fixed IP addresses** for the charger and for Home Assistant.
+4. **A fixed IP address for Home Assistant,** or for the other machine if you use a pass-through (B below). The charger only needs one if you limit the DNS rule to its address.
 5. **Port 8883.** Chargers always use this port. Choose how they will reach Home Assistant:
 
 | | Way | Choose it when | Tested with a real charger |
@@ -211,7 +211,7 @@ This is the DNS step in each walkthrough above. The charger looks up the name `g
 
 **Best: only for the charger.** Other devices in your home may use the same Microsoft service, and stop working if you redirect them too.
 
-- **AdGuard Home:** add this under **Filters** > **Custom filtering rules**, with your own two addresses. The charger must ask AdGuard directly, not through the router.
+- **AdGuard Home:** add this under **Filters** > **Custom filtering rules**, with your own two addresses. The charger must ask AdGuard directly, not through the router, and must keep the same address.
   ```
   ||global.azure-devices-provisioning.net^$client=CHARGER_IP,dnsrewrite=NOERROR;A;TARGET_IP
   ```
