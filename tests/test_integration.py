@@ -460,3 +460,13 @@ async def test_saves_while_reports_keep_coming(hass, entry, port, freezer, hass_
     async_fire_time_changed(hass, dt_util.utcnow())
     await hass.async_block_till_done()
     assert hass_storage[key]["data"]["chargers"][CHARGER_1]["status"]["percent"] == 68  # the last one too
+
+
+async def test_cell_voltages_show_two_decimals(hass, entry, port):
+    a = Charger(port, CHARGER_1)
+    await a.connect()
+    await a.send(hass, status(CHARGER_1, BAT_A), finished(CHARGER_1, BAT_A))
+    reg = er.async_get(hass)
+    for key in ("cell_voltage", "last_charge_cell_start", "last_charge_cell_end"):
+        e = reg.async_get(reg.async_get_entity_id("sensor", DOMAIN, f"{CHARGER_1}_{key}"))
+        assert e.options["sensor"]["suggested_display_precision"] == 2
