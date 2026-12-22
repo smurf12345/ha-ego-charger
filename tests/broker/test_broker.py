@@ -129,14 +129,14 @@ def hub(cid):
     return f"{HOST}/{cid}/?api-version=2017-11-08-preview&DeviceClientType=iothubclient/1.2.14 (native; freertos; esp platform)"
 
 
-def start(custom):
+def start(custom, debug=False):
     """The same setup the app's own start scripts do."""
     shutil.rmtree(ROOT + "/share/mosquitto", ignore_errors=True)
     if custom:
         shutil.copytree(FILES, ROOT + "/share/mosquitto")
     conf = {"cafile": "/ssl/c.pem", "certfile": "/ssl/c.pem", "keyfile": "/ssl/k.pem", "customize": custom,
             "customize_folder": "mosquitto", "log_dest": [], "log_type": [], "require_certificate": False,
-            "ssl": True, "debug": False}
+            "ssl": True, "debug": debug}
     put("/etc/mosquitto/mosquitto.conf", inside("tempio", "-template", "/usr/share/tempio/mosquitto.gtpl",
                                                 input=json.dumps(conf).encode()))
     log = open(ROOT + "/data/log.txt", "w")

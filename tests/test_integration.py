@@ -373,3 +373,74 @@ async def test_broker_needs_mqtt(hass):
     r = await flow.async_init(DOMAIN, context={"source": "user"})
     r = await flow.async_configure(r["flow_id"], {"next_step_id": "broker"})
     assert r["reason"] == "mqtt_missing"
+
+
+async def test_reconfigure_keeps_saved_values(hass, entry, port, monkeypatch):
+    from custom_components.ego_charger import mqtt_source
+
+    started = []
+
+    class Broker:
+        def __init__(self, hass, accept, on_message):
+            self.on_message = on_message
+
+        async def start(self):
+            started.append(self)
+
+        async def stop(self):
+            started.remove(self)
+
+    async def ready(hass):
+        return True
+
+    monkeypatch.setattr(mqtt_source, "BrokerSource", Broker)
+    monkeypatch.setattr("homeassistant.components.mqtt.async_wait_for_mqtt_client", ready)
+    a = Charger(port, CHARGER_1)
+    await a.connect()
+    await a.send(hass, status(CHARGER_1, BAT_A), finished(CHARGER_1, BAT_A))
+
+    async def switch(mode, user_input):
+        r = await entry.start_reconfigure_flow(hass)
+        assert r["menu_options"] == ["direct", "broker"]
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"next_step_id": mode})
+        if r["type"] == "form":
+            r = await hass.config_entries.flow.async_configure(r["flow_id"], user_input)
+        await hass.async_block_till_done()
+        return r
+
+    assert (await switch("broker", {}))["reason"] == "mqtt_missing"
+    MockConfigEntry(domain="mqtt", state=config_entries.ConfigEntryState.LOADED).add_to_hass(hass)
+    assert (await switch("broker", {"id_prefix": "584348"}))["reason"] == "reconfigure_successful"
+    assert entry.data == {"mode": "broker"} and len(started) == 1
+    with socket.create_server(("127.0.0.1", port)):  # the port is free again
+        pass
+    assert val(hass, "sensor", CHARGER_1, "charges_seen") == "1"
+    started[0].on_message(CHARGER_1, status(CHARGER_1, BAT_A, percent=77))
+    await hass.async_block_till_done()
+    assert val(hass, "sensor", CHARGER_1, "percent") == "77"
+
+    assert (await switch("direct", {"port": port, "id_prefix": "584348"}))["reason"] == "reconfigure_successful"
+    assert not started and entry.state is config_entries.ConfigEntryState.LOADED
+    # the same port again, which we hold ourselves
+    assert (await switch("direct", {"port": port, "id_prefix": CHARGER_1}))["reason"] == "reconfigure_successful"
+    assert entry.options == {"id_prefix": CHARGER_1}
+    assert await a.connect() == 0
+    await a.send(hass, status(CHARGER_1, BAT_A))
+    assert val(hass, "sensor", CHARGER_1, "charges_seen") == "1"
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 1
+
+
+async def test_reconfigure_after_a_failed_start(hass, port, tmp_path):
+    hass.config.config_dir = str(tmp_path)
+    with socket.create_server(("0.0.0.0", 0)) as busy:
+        e = MockConfigEntry(domain=DOMAIN, data={"mode": "direct", "port": busy.getsockname()[1]}, options={"id_prefix": ""})
+        e.add_to_hass(hass)
+        assert not await hass.config_entries.async_setup(e.entry_id)
+        assert e.state is config_entries.ConfigEntryState.SETUP_RETRY
+        r = await e.start_reconfigure_flow(hass)
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"next_step_id": "direct"})
+        await hass.config_entries.flow.async_configure(r["flow_id"], {"port": port})
+        await hass.async_block_till_done()
+    assert e.state is config_entries.ConfigEntryState.LOADED
+    assert await Charger(port, CHARGER_1).connect() == 0
+    await hass.config_entries.async_unload(e.entry_id)

@@ -190,7 +190,7 @@ The charger should appear within a few minutes, with no battery needed. If it do
 
 ### Options
 
-To change the accepted IDs later, go to **Settings** > **Devices & services** > **EGO Charger** and select **Configure**. To change the port or the way of connecting, remove the integration and add it again. That resets the values counted since installation.
+To change the accepted IDs later, go to **Settings** > **Devices & services** > **EGO Charger** and select **Configure**. To change the port or the way of connecting, open the menu with three dots next to the entry and select **Reconfigure**. Your chargers, batteries and the values counted since installation stay. Afterwards, change the DNS rule or the pass-through to match the new way.
 
 ## Connect the charger (DNS)
 
@@ -301,7 +301,7 @@ To remove only a battery or charger you no longer have, open its device page and
 
 Most wanted: [reports from other EGO chargers](https://github.com/smurf12345/ha-ego-charger/issues/new?template=other-charger.yml), and from homes with more than one.
 
-Ideas for later: Wi-Fi setup without the old app, switching between the ways of connecting without starting over, and lifetime counters for all batteries.
+Ideas for later: Wi-Fi setup without the old app, and lifetime counters for all batteries.
 
 <details>
 <summary>Running the tests</summary>

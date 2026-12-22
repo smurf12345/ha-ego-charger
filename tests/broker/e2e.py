@@ -92,18 +92,19 @@ def send(c, cid, *frames):
         c.pub(f"devices/{cid}/messages/events/", f)
 
 
-def main():
+def set_up(level="warning", debug=False):
+    """A new Home Assistant with the integration. Broker mode starts as direct and is then switched."""
     global token
     shutil.rmtree(CONF, ignore_errors=True)
     os.makedirs(CONF + "/custom_components")
     shutil.copytree(here.parents[1] / "custom_components/ego_charger", CONF + "/custom_components/ego_charger")
     open(CONF + "/configuration.yaml", "w").write(
-        f"http:\n  server_port: {PORT}\n  server_host: 127.0.0.1\napi:\nconfig:\nonboarding:\nlogger:\n  default: warning\n")
+        f"http:\n  server_port: {PORT}\n  server_host: 127.0.0.1\napi:\nconfig:\nonboarding:\nlogger:\n  default: warning\n  logs:\n    custom_components.ego_charger: {level}\n")
     nginx = broker = None
     if MODE == "broker":
         nginx = T.prepare()
         T.cert("rsa")
-        broker = T.start(True)
+        broker = T.start(True, debug)
     ha = start_ha()
     try:
         cid = URL + "/"
@@ -118,11 +119,33 @@ def main():
             r = call(f"{flow}/{r['flow_id']}", {"broker": "127.0.0.1", "port": 1883, "username": "homeassistant", "password": "p-ha", "other_settings": {"set_client_cert": False, "set_ca_cert": "off"}})
             T.check("the MQTT integration is set up", r["type"] == "create_entry")
         r = call(flow, {"handler": "ego_charger", "show_advanced_options": False})
-        r = call(f"{flow}/{r['flow_id']}", {"next_step_id": MODE})
-        r = call(f"{flow}/{r['flow_id']}", {"id_prefix": "584348"} | ({} if broker else {"port": CHARGER_PORT}))
+        r = call(f"{flow}/{r['flow_id']}", {"next_step_id": "direct"})
+        r = call(f"{flow}/{r['flow_id']}", {"id_prefix": "584348", "port": 18883})
         T.check("the integration is set up", r["type"] == "create_entry" and r["result"]["state"] == "loaded")
+        if broker:
+            entry = r["result"]["entry_id"]
+            r = call(flow, {"handler": "ego_charger", "entry_id": entry})
+            r = call(f"{flow}/{r['flow_id']}", {"next_step_id": "broker"})
+            r = call(f"{flow}/{r['flow_id']}", {"id_prefix": "584348"})
+            T.check("it is switched to the broker", r.get("reason") == "reconfigure_successful")
         time.sleep(1)
+    except BaseException:
+        stop([ha, broker, nginx])
+        raise
+    return ha, broker, nginx
 
+
+def stop(processes):
+    if processes[0]:
+        stop_ha(processes[0])
+    for p in processes[1:]:
+        if p:
+            p.terminate()
+
+
+def main():
+    ha, broker, nginx = set_up()
+    try:
         import threading
         a, b = F.CHARGER_1, F.CHARGER_2
         out = {}
@@ -162,12 +185,10 @@ def main():
             for k, v in sorted(s.items()):
                 print("   ", k, "=", v["state"], v["attributes"].get("unit_of_measurement", ""))
     finally:
-        stop_ha(ha)
-        for p in (broker, nginx):
-            if p:
-                p.terminate()
+        stop([ha, broker, nginx])
     print(f"{sum(T.RESULTS)} of {len(T.RESULTS)} passed")
     sys.exit(not all(T.RESULTS))
 
 
-main()
+if __name__ == "__main__":
+    main()

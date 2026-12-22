@@ -9,6 +9,14 @@
           "broker": "Through my Mosquitto broker (advanced)"
         }
       },
+      "reconfigure": {
+        "title": "Change how chargers connect",
+        "description": "Your chargers, batteries and their history stay.",
+        "menu_options": {
+          "direct": "Directly to this integration",
+          "broker": "Through my Mosquitto broker (advanced)"
+        }
+      },
       "direct": {
         "title": "Listen for chargers",
         "data": {
