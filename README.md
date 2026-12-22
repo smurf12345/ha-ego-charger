@@ -2,7 +2,7 @@
 
 Local monitoring for EGO Power+ battery chargers with Wi-Fi. EGO's old app and cloud service are gone, but the charger still tries to report. This integration answers it and turns the reports into sensors. Nothing leaves your network.
 
-**Status: early.** Works with recordings and simulated chargers; not yet proven with a real charger inside Home Assistant. Only the 700 W **CH7000** has been studied. Unofficial, and not connected to EGO or Chervon.
+**Status: early.** Tested in Home Assistant with one real charger, the 700 W **CH7000**, and three batteries, using the pass-through way of connecting (step 3). The Mosquitto way, and several chargers at once, have only been tested with simulated chargers. Unofficial, and not connected to EGO or Chervon.
 
 It only monitors. No start, stop or charge-limit command is known.
 
