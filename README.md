@@ -64,7 +64,7 @@ Batteries are named by size, model and the last digits of their internal ID, suc
 
 A charge runs at a steady current first, then the current fades out. The integration calculates both parts and corrects the result at every report. It learns how each battery's current fades from that battery's last full charge.
 
-In four recorded charges it was at most about 2 minutes off. The starting values were fitted to those same batteries, so expect more with yours, above all on the first charge.
+In four recorded charges it was at most about 2 minutes off. The starting values were fitted to those same batteries, so expect more with yours, above all on the first charge. In the first live test, with a battery that started at 83% and had no learned curve yet, the first estimate was about 6 minutes early and the last ones 1 to 2 minutes.
 
 ### Data updates
 
