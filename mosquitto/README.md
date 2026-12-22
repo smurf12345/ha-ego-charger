@@ -4,7 +4,7 @@ Lets chargers log in to the Home Assistant **Mosquitto broker** app, so it can k
 
 **Read this first**
 - A mistake here can stop the broker, and with it every MQTT device you have. Make a backup, and do it when you have time to undo it.
-- Tested with version **7.1.3** of the app, on a copy. The files repeat some of the app's own settings, so **check for a new version of these files when the app gets a major update**.
+- Tested with version **7.1.3** of the app and a real charger. The files repeat some of the app's own settings, so **check for a new version of these files when the app gets a major update**.
 - It needs an **RSA** certificate on port 8883. The charger can't connect to the newer ECDSA type, which Let's Encrypt often issues.
 - A charger's password can't be checked. Anyone on your network who knows the name pattern can log in as a charger. The files limit such a login to its own charger topics: it can't read or control anything else.
 

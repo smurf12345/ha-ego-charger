@@ -90,7 +90,7 @@ So the level of a battery you just put on can take up to 5 minutes to appear, an
 |---|---|---|---|
 | A | **Direct** | Port 8883 on Home Assistant is free. The simplest | The same code as B, on another port |
 | B | **Direct, with a [pass-through](passthrough/README.md)** | Mosquitto must keep port 8883, and you have another machine that is always on | Yes |
-| C | **Through [Mosquitto](mosquitto/README.md)** (advanced) | Mosquitto must keep port 8883, and there is no other machine | Only on a copy of the Mosquitto app, without a battery |
+| C | **Through [Mosquitto](mosquitto/README.md)** (advanced) | Mosquitto must keep port 8883, and there is no other machine | Yes, on version 7.1.3 of the Mosquitto app |
 
 The Mosquitto app uses port 8883 by default, even if none of your devices do. If you don't use encrypted MQTT, you can clear port 8883 under the app's **Configuration** > **Network**, restart the app and choose A. Ordinary MQTT on port 1883 keeps working.
 
