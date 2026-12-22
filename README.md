@@ -8,6 +8,10 @@ EGO's old app and cloud service for these chargers are gone, but the charger sti
 
 **Contents:** [Supported devices](#supported-devices) · [What you get](#what-you-get) · [Prerequisites](#prerequisites) · [Installation](#installation) · **[Configuration](#configuration)** · [Connect the charger](#connect-the-charger-dns) · [Example](#example-automation) · [Known limitations](#known-limitations) · [Troubleshooting](#troubleshooting) · [Removal](#removing-the-integration)
 
+| Charger | Battery |
+| :---: | :---: |
+ | <img width="210" height="804" alt="Screenshot 2026-12-22 131023" src="https://github.com/user-attachments/assets/aa962720-9449-4ae1-81f8-cc4f28a51583" /> | <img width="212" height="398" alt="Screenshot 2026-12-22 130945" src="https://github.com/user-attachments/assets/677ea7b6-04e8-4c04-afb3-f23b41ae3859" /> |
+
 ## Supported devices
 
 | Device | Status |
