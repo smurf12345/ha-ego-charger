@@ -90,29 +90,40 @@ So the level of a battery you just put on can take up to 5 minutes to appear, an
 |---|---|---|---|
 | A | **Direct** | Port 8883 on Home Assistant is free. The simplest | The same code as B, on another port |
 | B | **Direct, with a [pass-through](passthrough/README.md)** | Mosquitto must keep port 8883, and you have another machine that is always on | Yes |
-| C | **Through [Mosquitto](mosquitto/README.md)** (advanced) | Mosquitto must keep port 8883, and there is no other machine | Not yet, only simulated chargers |
+| C | **Through [Mosquitto](mosquitto/README.md)** (advanced) | Mosquitto must keep port 8883, and there is no other machine | Only on a copy of the Mosquitto app, without a battery |
 
 The Mosquitto app uses port 8883 by default, even if none of your devices do. If you don't use encrypted MQTT, you can clear port 8883 under the app's **Configuration** > **Network**, restart the app and choose A. Ordinary MQTT on port 1883 keeps working.
 
 ## Installation
 
-### With HACS (recommended)
+### From the Marketplace (recommended)
 
-You need [HACS](https://hacs.xyz/). Use this button to open the repository in HACS:
+The Marketplace is built into Home Assistant 2026.11 and newer, so there is nothing to install first. Use this button to open EGO Charger in it:
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=smurf12345&repository=ha-ego-charger&category=integration)
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=smurf12345&repository=ha-ego-charger&category=integration)
 
-1. Select **Download**.
-2. Restart Home Assistant.
+1. The integration is not in the public catalog yet, so the Marketplace offers to add it as a custom repository. Accept that. It asks you to connect your GitHub account if you haven't already.
+2. Select **Install**, check the version and select **Install** again.
+3. If Home Assistant asks for a restart, restart it.
 
 <details>
 <summary>If the button doesn't work</summary>
+
+1. Go to **Settings** > **Marketplace** and select **Add from link** at the top right.
+2. Enter `https://github.com/smurf12345/ha-ego-charger` and select **Add**. If it asks for the type, choose **Integration**.
+3. Open **EGO Charger** and select **Install**.
+</details>
+
+New versions appear under **Settings** > **Updates**. For a custom repository that can take up to two days, and the GitHub connection must stay in place.
+
+### With HACS (Home Assistant 2026.10)
+
+The Marketplace replaced [HACS](https://hacs.xyz/) in Home Assistant 2026.11. If you update from an older version, what you installed with HACS moves to the Marketplace by itself. On 2026.10, use HACS:
 
 1. In HACS, open the menu with three dots at the top right and select **Custom repositories**.
 2. Enter `https://github.com/smurf12345/ha-ego-charger`, choose the type **Integration** and select **Add**.
 3. Search for **EGO Charger**, open it and select **Download**.
 4. Restart Home Assistant.
-</details>
 
 ### By hand
 
@@ -293,7 +304,7 @@ It usually reconnects within 1 to 5 minutes. If it takes longer than 15 minutes,
 2. Select the menu with three dots, then **Delete**.
 3. Remove the DNS rule you added.
 4. If you used them, stop the [pass-through](passthrough/README.md), or undo the [Mosquitto](mosquitto/README.md#undo) changes.
-5. In HACS, open **EGO Charger**, select the menu with three dots, then **Remove**. Restart Home Assistant.
+5. Go to **Settings** > **Marketplace**, open **EGO Charger** and uninstall it. On Home Assistant 2026.10, open it in HACS, select the menu with three dots, then **Remove**. Restart Home Assistant.
 
 To remove only a battery or charger you no longer have, open its device page and select **Delete** in the menu. It comes back if it reports again.
 
