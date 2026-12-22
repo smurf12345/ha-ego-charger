@@ -16,7 +16,7 @@
           "id_prefix": "Accept charger IDs starting with"
         },
         "data_description": {
-          "port": "Chargers always use 8883. Pick another only if your router redirects 8883 to it.",
+          "port": "Chargers always use 8883. Pick another only if a router or another machine passes 8883 on to it.",
           "id_prefix": "Only chargers whose ID starts with this can connect. 584348 (\"XCH\") fits the known EGO chargers. Change it for another model, enter a full ID to allow one charger, or leave it blank to accept any ID."
         }
       },

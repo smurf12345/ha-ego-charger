@@ -25,7 +25,7 @@ Good to know:
 ## Before you start
 1. **The charger must already be on your Wi-Fi.** Setting up Wi-Fi without the old app is not solved yet.
 2. **You must be able to change DNS on your network,** in the router, firewall, AdGuard Home or Pi-hole (step 2).
-3. **Port 8883 on Home Assistant** must be free, or you use the Mosquitto route (step 3). The charger's port cannot be changed.
+3. **Port 8883 on Home Assistant** must be free, or you use one of the two other ways in step 3. The charger's port cannot be changed.
 
 ## 1. Install
 In HACS, add this repository as a custom repository (type *Integration*), install *EGO Charger* and restart Home Assistant. Or copy `custom_components/ego_charger` into your `custom_components` folder.
@@ -57,7 +57,8 @@ Settings > Devices & services > Add integration > **EGO Charger**.
 | Choice | When |
 |---|---|
 | **Directly to this integration** | Nothing else uses port 8883 on Home Assistant. Choose this if you can |
-| **Through my Mosquitto broker** | The Mosquitto app must keep port 8883. Advanced: [read this first](mosquitto/README.md) |
+| **Directly, on port 18883, with a pass-through** | Mosquitto must keep port 8883, and you have another machine that is always on. Mosquitto is not touched: [how](passthrough/README.md) |
+| **Through my Mosquitto broker** | Mosquitto must keep port 8883, without a second machine. Advanced, and only tested with simulated chargers: [read this first](mosquitto/README.md) |
 
 If setup says the port is in use, it is usually the Mosquitto app. If none of your devices use encrypted MQTT, clear port 8883 under the app's *Configuration > Network* and restart it. Ordinary MQTT on 1883 keeps working.
 
