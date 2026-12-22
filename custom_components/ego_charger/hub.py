@@ -84,7 +84,7 @@ class Hub:
         for m in msgs:
             if b := m.get("battery_id"):
                 if b not in self.batteries:
-                    self.batteries[b] = {"model": None, "delivered_ah": 0.0}
+                    self.batteries[b] = {"model": m["battery_model"], "delivered_ah": 0.0}
                     async_dispatcher_send(self.hass, self.signal_new, "battery", b)
                 if m["battery_model"]:
                     self.batteries[b]["model"] = m["battery_model"]

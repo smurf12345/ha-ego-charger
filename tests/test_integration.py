@@ -120,7 +120,7 @@ async def test_two_chargers_and_a_battery_that_moves(hass, entry, port):
     assert val(hass, "sensor", CHARGER_2, "battery") == "BA5600T 3456"
     assert val(hass, "sensor", CHARGER_1, "battery") == "unknown"
     devices = {d.name for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)}
-    assert len(devices) == 4, devices
+    assert devices == {"EGO charger 0001", "EGO charger 0002", "EGO battery BA5600T 3456", "EGO battery BA2800T 3457"}
 
     # restart: saved values come back
     assert await hass.config_entries.async_reload(entry.entry_id)

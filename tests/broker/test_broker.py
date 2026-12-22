@@ -283,7 +283,7 @@ def charger_tests():
     check("normal login still works alongside", tricky.ok)
 
 
-def main():
+def prepare():
     put("/etc/hosts", "127.0.0.1 localhost\n127.0.0.2 supervisor\n")
     lines = [u + ":" + inside("pw", "-p", p).strip() for u, p in (("homeassistant", "p-ha"), ("addons", "p-addons"), ("legacy", "p-legacy"))]
     put("/etc/mosquitto/pw", "\n".join(lines) + "\n")
@@ -291,8 +291,11 @@ def main():
     threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.2", 80), Supervisor).serve_forever, daemon=True).start()
     ng = inside("tempio", "-template", "/usr/share/tempio/nginx.gtpl", input=b"{}")
     put("/etc/nginx/nginx.conf", ng.replace("/proc/1/fd/1", "/data/nginx.log"))
-    nginx = subprocess.Popen(["/usr/sbin/chroot", ROOT, "nginx"], env=ENV)
-    p = None
+    return subprocess.Popen(["/usr/sbin/chroot", ROOT, "nginx"], env=ENV)
+
+
+def main():
+    nginx, p = prepare(), None
     try:
         cert("ecdsa")
         p = start(False)
@@ -319,4 +322,5 @@ def main():
     sys.exit(not all(RESULTS))
 
 
-main()
+if __name__ == "__main__":
+    main()

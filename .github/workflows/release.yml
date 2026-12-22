@@ -1,0 +1,36 @@
+# Publishes a release on every push to main that changes the integration.
+# Versions follow Home Assistant: YEAR.MONTH.PATCH, no "v". The tag holds the stamped manifest;
+# main keeps 0.0.0.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: ['custom_components/**', 'hacs.json']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv --python 3.14 && uv pip install 'pytest-homeassistant[bluetooth]==2026.12.3' && uv run --no-project pytest -q
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          month=$(date -u +%Y.%-m)
+          last=$(git tag -l "$month.*" | sed "s/^$month\.//" | sort -n | tail -1)
+          version=$month.$(( ${last:--1} + 1 ))
+          sed -i "s/\"version\": \"0.0.0\"/\"version\": \"$version\"/" custom_components/ego_charger/manifest.json
+          grep -q "\"$version\"" custom_components/ego_charger/manifest.json
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qam "Release $version"
+          git tag "$version"
+          git push origin "$version"
+          gh release create "$version" --title "$version" --generate-notes

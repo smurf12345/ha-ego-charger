@@ -1,0 +1,19 @@
+name: Another EGO charger
+description: Tell us how the integration works with a charger other than the CH7000
+labels: [new-model]
+body:
+  - type: input
+    id: model
+    attributes: {label: Charger model}
+    validations: {required: true}
+  - type: dropdown
+    id: result
+    attributes:
+      label: What happens?
+      options: [A device appears and the values look right, A device appears but values are wrong, It connects but no device appears, It never connects]
+    validations: {required: true}
+  - type: textarea
+    id: details
+    attributes:
+      label: Diagnostics
+      description: Settings > Devices & services > EGO Charger > Download diagnostics. Charger and battery IDs are already replaced. Do not post your Home Assistant log without checking it, because it can contain IDs.
