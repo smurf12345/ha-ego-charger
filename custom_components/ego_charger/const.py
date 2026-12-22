@@ -3,7 +3,8 @@ from datetime import timedelta
 
 DOMAIN = "ego_charger"
 CONF_MODE = "mode"
-CONF_ONLY_EGO = "only_ego"
+CONF_ID_PREFIX = "id_prefix"
+DEFAULT_ID_PREFIX = "584348"  # hex of "XCH", how the known chargers' IDs start
 MODE_DIRECT = "direct"
 MODE_BROKER = "broker"
 DEFAULT_PORT = 8883

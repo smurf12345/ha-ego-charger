@@ -13,26 +13,27 @@
         "title": "Listen for chargers",
         "data": {
           "port": "Port",
-          "only_ego": "Only accept EGO chargers"
+          "id_prefix": "Accept charger IDs starting with"
         },
         "data_description": {
           "port": "Chargers always use 8883. Pick another only if your router redirects 8883 to it.",
-          "only_ego": "Accepts only IDs that start with 584348 (\"XCH\"). Turn off to try another EGO model that is refused."
+          "id_prefix": "Only chargers whose ID starts with this can connect. 584348 (\"XCH\") fits the known EGO chargers. Change it for another model, enter a full ID to allow one charger, or leave it blank to accept any ID."
         }
       },
       "broker": {
         "title": "Use the Mosquitto broker",
         "description": "Add the login files from the guide to the Mosquitto app first. Without them the broker refuses chargers.",
         "data": {
-          "only_ego": "Only accept EGO chargers"
+          "id_prefix": "Accept charger IDs starting with"
         },
         "data_description": {
-          "only_ego": "Accepts only IDs that start with 584348 (\"XCH\"). Turn off to try another EGO model that is refused. The broker's login file has its own rule."
+          "id_prefix": "Only chargers whose ID starts with this can connect. 584348 (\"XCH\") fits the known EGO chargers. Change it for another model, enter a full ID to allow one charger, or leave it blank to accept any ID. The broker's login files have their own rule, which needs the same change."
         }
       }
     },
     "error": {
-      "port_in_use": "Something else uses this port, often the Mosquitto app. Free the port there, or go back and connect through the broker."
+      "port_in_use": "Something else uses this port, often the Mosquitto app. Free the port there, or go back and connect through the broker.",
+      "bad_id": "Use only letters, digits, dots, dashes and underscores."
     },
     "abort": {
       "mqtt_missing": "Set up the MQTT integration first.",
@@ -43,12 +44,15 @@
     "step": {
       "init": {
         "data": {
-          "only_ego": "Only accept EGO chargers"
+          "id_prefix": "Accept charger IDs starting with"
         },
         "data_description": {
-          "only_ego": "Accepts only IDs that start with 584348 (\"XCH\"). Turn off to try another EGO model that is refused."
+          "id_prefix": "Only chargers whose ID starts with this can connect. 584348 (\"XCH\") fits the known EGO chargers. Change it for another model, enter a full ID to allow one charger, or leave it blank to accept any ID."
         }
       }
+    },
+    "error": {
+      "bad_id": "Use only letters, digits, dots, dashes and underscores."
     }
   },
   "entity": {

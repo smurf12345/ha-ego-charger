@@ -58,7 +58,7 @@ Settings > Devices & services > Add integration > **EGO Charger**.
 
 If setup says the port is in use, it is usually the Mosquitto app. If none of your devices use encrypted MQTT, clear port 8883 under the app's *Configuration > Network* and restart it. Ordinary MQTT on 1883 keeps working.
 
-**Only accept EGO chargers** is on by default. It accepts only IDs that start with `584348` ("XCH"). Turn it off under *Configure* to try another EGO model.
+**Accept charger IDs starting with** is filled in with `584348` ("XCH"), which fits the known EGO chargers. Change it under *Configure* to try another EGO model, enter a full ID to allow just one charger, or clear it to accept any ID. A refused charger's ID is in the Home Assistant log.
 
 ## If no charger appears
 1. Wait 6 minutes, or unplug the charger for 10 seconds.

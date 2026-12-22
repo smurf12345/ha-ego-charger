@@ -119,7 +119,7 @@ def main():
             T.check("the MQTT integration is set up", r["type"] == "create_entry")
         r = call(flow, {"handler": "ego_charger", "show_advanced_options": False})
         r = call(f"{flow}/{r['flow_id']}", {"next_step_id": MODE})
-        r = call(f"{flow}/{r['flow_id']}", {"only_ego": True} | ({} if broker else {"port": CHARGER_PORT}))
+        r = call(f"{flow}/{r['flow_id']}", {"id_prefix": "584348"} | ({} if broker else {"port": CHARGER_PORT}))
         T.check("the integration is set up", r["type"] == "create_entry" and r["result"]["state"] == "loaded")
         time.sleep(1)
 

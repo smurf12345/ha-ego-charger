@@ -32,7 +32,7 @@ def port():
 @pytest.fixture
 async def entry(hass, port, tmp_path):
     hass.config.config_dir = str(tmp_path)
-    e = MockConfigEntry(domain=DOMAIN, data={"mode": "direct", "port": port}, options={"only_ego": True})
+    e = MockConfigEntry(domain=DOMAIN, data={"mode": "direct", "port": port}, options={"id_prefix": "584348"})
     e.add_to_hass(hass)
     assert await hass.config_entries.async_setup(e.entry_id)
     await hass.async_block_till_done()
@@ -150,18 +150,41 @@ async def test_reconnect_is_not_offline_but_silence_is(hass, entry, port, freeze
     assert val(hass, "sensor", NAME_A, "rated_capacity") == "10.0"
 
 
-async def test_only_ego_checkbox(hass, entry, port):
+async def test_accepted_ids(hass, entry, port):
     other = "AABBCC05010200000001"
+
+    async def configure(user_input):
+        r = await hass.config_entries.options.async_init(entry.entry_id)
+        shown = next(iter(r["data_schema"].schema)).description["suggested_value"]
+        r = await hass.config_entries.options.async_configure(r["flow_id"], user_input)
+        await hass.async_block_till_done()
+        return shown, r
+
+    assert await Charger(port, CHARGER_1).connect() == 0
     assert await Charger(port, other).connect() == 5
-    r = await hass.config_entries.options.async_init(entry.entry_id)
-    await hass.config_entries.options.async_configure(r["flow_id"], {"only_ego": False})
-    await hass.async_block_till_done()
+    shown, r = await configure({"id_prefix": "58 4348?"})
+    assert (shown, r["errors"]) == ("584348", {"id_prefix": "bad_id"})
+    await configure({"id_prefix": f" {CHARGER_1.lower()} "})  # one whole ID, sloppily typed
+    assert [await Charger(port, c).connect() for c in (CHARGER_1, CHARGER_2)] == [0, 5]
+    shown, _ = await configure({"id_prefix": "aabbcc"})
+    assert shown == CHARGER_1
+    assert [await Charger(port, c).connect() for c in (other, CHARGER_1)] == [0, 5]
+    await configure({})  # what the frontend sends for a cleared field
+    assert entry.options == {"id_prefix": ""}
+    assert await Charger(port, CHARGER_1).connect() == 0
     c = Charger(port, other)
     assert await c.connect() == 0
     await c.send(hass, b"something else entirely")
     assert not dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)  # nothing readable: no device
     await c.send(hass, status(CHARGER_1, BAT_B))
     assert val(hass, "sensor", other, "state") == "charging"
+
+
+async def test_setup_from_before_the_id_field(hass, entry, port):
+    hass.config_entries.async_update_entry(entry, options={"only_ego": True})
+    await hass.async_block_till_done()
+    assert await Charger(port, "AABBCC05010200000001").connect() == 5
+    assert await Charger(port, CHARGER_1).connect() == 0
 
 
 async def test_junk_connections(hass, entry, port):
@@ -197,11 +220,11 @@ async def test_setup_screens(hass, port, tmp_path):
     assert r["menu_options"] == ["direct", "broker"]
     r = await flow.async_configure(r["flow_id"], {"next_step_id": "direct"})
     with socket.create_server(("0.0.0.0", port)):
-        r = await flow.async_configure(r["flow_id"], {"port": port, "only_ego": True})
+        r = await flow.async_configure(r["flow_id"], {"port": port, "id_prefix": "584348"})
         assert r["errors"] == {"port": "port_in_use"}
-    r = await flow.async_configure(r["flow_id"], {"port": port, "only_ego": False})
+    r = await flow.async_configure(r["flow_id"], {"port": port})
     assert (r["type"], r["data"], r["options"]) == (
-        "create_entry", {"mode": "direct", "port": port}, {"only_ego": False})
+        "create_entry", {"mode": "direct", "port": port}, {"id_prefix": ""})
     await hass.async_block_till_done()
     assert (await flow.async_init(DOMAIN, context={"source": "user"}))["reason"] == "single_instance_allowed"
     await hass.config_entries.async_unload(r["result"].entry_id)

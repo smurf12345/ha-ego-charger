@@ -27,3 +27,6 @@ Lets chargers log in to the Home Assistant **Mosquitto broker** app, so it can k
 
 ## Undo
 Set *customize* `active: false`, put back *certfile* and *keyfile*, and restart the app.
+
+## Other EGO models
+The integration's *Accept charger IDs starting with* field does not reach the broker. To accept IDs that don't start with `584348`, change that part of the pattern in both `user.js` and `acl.js`, then restart the Mosquitto app. Keep the pattern as narrow as you can: it decides who gets in without a checked password.

@@ -8,8 +8,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .azure import is_ego
-from .const import CONF_ONLY_EGO, DOMAIN, EVENT_FINISHED, EVENT_INSERTED, OFFLINE_AFTER
+from .const import CONF_ID_PREFIX, DEFAULT_ID_PREFIX, DOMAIN, EVENT_FINISHED, EVENT_INSERTED, OFFLINE_AFTER
 from .decoder import Tracker
 
 _LOGGER = logging.getLogger(__name__)
@@ -33,7 +32,7 @@ class Hub:
         return f"{DOMAIN}_{self.entry.entry_id}_{kind}_{ident}"
 
     def accept(self, client):
-        return is_ego(client) or not self.entry.options.get(CONF_ONLY_EGO, True)
+        return client.upper().startswith(self.entry.options.get(CONF_ID_PREFIX, DEFAULT_ID_PREFIX))
 
     async def load(self):
         if data := await self._store.async_load():

@@ -6,11 +6,6 @@ import time
 HOST = "global.azure-devices-provisioning.net"  # also handed out as the hub to connect to
 PUT = "$dps/registrations/PUT/"
 GET = "$dps/registrations/GET/"
-EGO_ID = re.compile(r"584348[0-9A-F]{14}")  # hex of "XCH" and 7 more bytes
-
-
-def is_ego(client_id):
-    return EGO_ID.fullmatch(client_id) is not None
 
 
 def registration_reply(topic, client_id, tag=""):
