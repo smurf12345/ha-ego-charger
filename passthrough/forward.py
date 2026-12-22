@@ -11,6 +11,9 @@ import sys
 import time
 
 
+HOLD = 60  # seconds to keep a charger waiting while Home Assistant restarts
+
+
 def log(*a):
     print(time.strftime("%Y-%m-%d %H:%M:%S"), *a, flush=True)
 
@@ -32,12 +35,18 @@ async def pipe(reader, writer):
 async def main(listen, host, port):
     async def handle(reader, writer):
         peer = writer.get_extra_info("peername")[0]
-        try:
-            up_reader, up_writer = await asyncio.wait_for(asyncio.open_connection(host, port), 10)
-        except (OSError, asyncio.TimeoutError) as e:
-            log(peer, "target unreachable:", type(e).__name__, e)
-            writer.close()
-            return
+        # Hanging up at once can make a charger stop trying for a long time.
+        until = time.monotonic() + HOLD
+        while True:
+            try:
+                up_reader, up_writer = await asyncio.wait_for(asyncio.open_connection(host, port), 10)
+                break
+            except (OSError, asyncio.TimeoutError) as e:
+                if time.monotonic() > until:
+                    log(peer, "target unreachable:", type(e).__name__, e)
+                    writer.close()
+                    return
+            await asyncio.sleep(1)
         log(peer, "connected")
         sent, received = await asyncio.gather(pipe(reader, up_writer), pipe(up_reader, writer))
         log(peer, f"closed, {sent} bytes from the charger, {received} to it")

@@ -1,89 +1,274 @@
 # EGO Charger for Home Assistant
 
-Local monitoring for EGO Power+ battery chargers with Wi-Fi. EGO's old app and cloud service are gone, but the charger still tries to report. This integration answers it and turns the reports into sensors. Nothing leaves your network.
+The **EGO Charger** integration lets you monitor [EGO POWER+](https://egopowerplus.com/) battery chargers with Wi-Fi, and the batteries you charge on them, from Home Assistant.
 
-**Status: early.** Tested in Home Assistant with one real charger, the 700 W **CH7000**, and two batteries, using the pass-through way of connecting (step 3). The Mosquitto way, and several chargers at once, have only been tested with simulated chargers. Unofficial, and not connected to EGO or Chervon.
+EGO's old app and cloud service for these chargers are gone, but the charger still tries to report to them. This integration answers it on your own network and turns its reports into sensors. Nothing leaves your home.
 
-It only monitors. No start, stop or charge-limit command is known.
+> **Early version.** Tested with one real charger and two batteries. This is an unofficial project, not connected to EGO or Chervon.
+
+**Contents:** [Supported devices](#supported-devices) · [What you get](#what-you-get) · [Prerequisites](#prerequisites) · [Installation](#installation) · [Connect the charger](#connect-the-charger) · [Configuration](#configuration) · [Example](#example-automation) · [Known limitations](#known-limitations) · [Troubleshooting](#troubleshooting) · [Removal](#removing-the-integration)
+
+## Supported devices
+
+| Device | Status |
+|---|---|
+| EGO POWER+ 700W charger, **CH7000** | Works |
+| Other EGO chargers with Wi-Fi | Unknown. [Tell us how it goes](https://github.com/smurf12345/ha-ego-charger/issues/new?template=other-charger.yml) |
+| Chargers without Wi-Fi | Not supported |
+
+Batteries seen working: BA2242T (4.0 Ah), BA2800T (5.0 Ah) and BA5600T (10.0 Ah).
+
+## What you can use it for
+
+- Get a message when a battery is full, or see when it will be.
+- See which batteries are wearing out: health compares what a battery holds now with what it held new.
+- Keep track of how often each battery is charged and used.
+
+It only monitors. No command to start, stop or limit a charge is known.
 
 ## What you get
-**Each charger:** state, battery level, voltage, current, power, charge held, when the charge should be complete, temperature, which battery is on it, and the last charge (when, how long, how much). Several chargers are fine; each appears by itself on its first report.
 
-**Each battery,** whichever charger it is on: battery level and charge held while it is on a charger, the last known level, health, full and rated capacity, lifetime charges and uses, charging time, first and last use, and equivalent full cycles counted from installation.
+Every charger and every battery becomes its own device, and appears by itself on its first report. Several chargers are fine.
 
-**For automations:** the *Activity* event fires on *Battery inserted* and *Charge finished*, both within seconds.
+### Charger
 
-Good to know:
-- *Charge complete at* and *Time remaining* are estimates, corrected at every report. Checked against four charges (4, 5 and 10 Ah) they were at most about 2 minutes off, but the formula was fitted to those same batteries, so expect more with yours. After each full charge the integration learns how that battery's current fades. Pauses to cool down are not foreseen.
-- A battery's *Battery level* and *Charge held* are *Unknown* when it is not on a charger, because nothing can read it then. *Battery Level (Last Known)* keeps the last reading, so it does not notice use.
-- Batteries are named by size, model and the last digits of their internal ID, such as *5.0 Ah BA2800T 1234*. That ID is not the serial number on the label. The size appears with the first report.
-- Rename a battery on its device page and *Battery on charger* and the events use your name, from the next report on.
-- The charger normally reports every 5 minutes. Removing a battery is only noticed at the next report. So the state can say *Charging* for a few minutes after *Charge finished*.
-- Health appears after a battery has been put on the charger once while this is running.
-- Lifetime counts are missing for some batteries, which send them in a form we can't read yet.
-- How sure we are of each value: [docs/protocol.md](docs/protocol.md).
+| Entity | Meaning |
+|---|---|
+| State | No battery, standby, charging, charged, battery cooling or error |
+| Battery present, Charging, Problem | The same as on/off sensors |
+| Battery on charger | Which battery is on it |
+| Battery level, Charge held | How full the battery is, in percent and Ah |
+| Charge complete at, Time remaining | [Estimate](#completion-estimate) of when the charge ends |
+| Voltage, Current, Power, Temperature, Highest cell voltage | Live values |
+| Last charge … | When the last charge finished, its length, Ah added, average current, temperature, and highest cell voltage at the start and end |
+| Charge delivered, Charges completed | Counted since you installed the integration |
+| Connected, Last report, First used | Diagnostics |
+| Activity | [Event](#example-automation) for automations: *Battery inserted* and *Charge finished* |
 
-## Before you start
-1. **The charger must already be on your Wi-Fi.** Setting up Wi-Fi without the old app is not solved yet.
-2. **You must be able to change DNS on your network,** in the router, firewall, AdGuard Home or Pi-hole (step 2).
-3. **Port 8883 on Home Assistant** must be free, or you use one of the two other ways in step 3. The charger's port cannot be changed.
+The charger's own totals and a few values we don't understand yet are also there, turned off.
 
-## 1. Install
-In HACS, add this repository as a custom repository (type *Integration*), install *EGO Charger* and restart Home Assistant. Or copy `custom_components/ego_charger` into your `custom_components` folder.
+### Battery
 
-## 2. Send the charger to Home Assistant
-The charger looks up `global.azure-devices-provisioning.net`. That name must lead to your Home Assistant's IP address. Give both devices a fixed address first.
+| Entity | Meaning |
+|---|---|
+| Battery level, Charge held | Only while the battery is on a charger, otherwise *Unknown* |
+| Battery Level (Last Known) | The last reading. It does not notice that you used the battery |
+| Health, Full capacity, Rated capacity | What it holds now compared with new |
+| Lifetime charges, uses and charging time | The battery's own counters |
+| First used, Last used | |
+| Charge received, Equivalent full cycles | Counted since you installed the integration |
 
-**Best: only for the charger.** Other devices in your home may use the same Microsoft service, and would stop working if you redirect them too.
+Batteries are named by size, model and the last digits of their internal ID, such as *5.0 Ah BA2800T 1234*. That ID is not the serial number on the label. If you rename a battery on its device page, *Battery on charger* and the events use your name from the next report on.
 
-- **AdGuard Home:** Filters > Custom filtering rules. The charger must ask AdGuard directly, not through the router.
+### Completion estimate
+
+A charge runs at a steady current first, then the current fades out. The integration calculates both parts and corrects the result at every report. It learns how each battery's current fades from that battery's last full charge.
+
+In four recorded charges it was at most about 2 minutes off. The starting values were fitted to those same batteries, so expect more with yours, above all on the first charge.
+
+### Data updates
+
+The charger sends its data; Home Assistant can't ask for it.
+
+| What | When |
+|---|---|
+| Normal reports | Every 5 minutes (every 5 seconds for the first 5 minutes after the charger connects) |
+| Battery put on, charge finished | Within seconds |
+| Battery taken off | At the next report, up to about 5 minutes later |
+
+So the level of a battery you just put on can take up to 5 minutes to appear, and the state can say *Charging* for a few minutes after *Charge finished*.
+
+## Prerequisites
+
+1. **The charger is already on your Wi-Fi.** Connecting it without the old app is not solved yet.
+2. **You can change DNS on your network,** in your router, firewall, AdGuard Home or Pi-hole.
+3. **Home Assistant 2026.10 or newer.** Tested on 2026.12.
+4. **Fixed IP addresses** for the charger and for Home Assistant.
+5. **Port 8883.** Chargers always use this port. Choose how they will reach Home Assistant:
+
+| | Way | Choose it when | Tested with a real charger |
+|---|---|---|---|
+| A | **Direct** | Port 8883 on Home Assistant is free. The simplest | The same code as B, on another port |
+| B | **Direct, with a [pass-through](passthrough/README.md)** | Mosquitto must keep port 8883, and you have another machine that is always on | Yes |
+| C | **Through [Mosquitto](mosquitto/README.md)** (advanced) | Mosquitto must keep port 8883, and there is no other machine | Not yet, only simulated chargers |
+
+The Mosquitto app uses port 8883 by default, even if none of your devices do. If you don't use encrypted MQTT, you can clear port 8883 under the app's **Configuration** > **Network**, restart the app and choose A. Ordinary MQTT on port 1883 keeps working.
+
+## Installation
+
+### With HACS (recommended)
+
+You need [HACS](https://hacs.xyz/). Use this button to open the repository in HACS:
+
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=smurf12345&repository=ha-ego-charger&category=integration)
+
+1. Select **Download**.
+2. Restart Home Assistant.
+
+<details>
+<summary>If the button doesn't work</summary>
+
+1. In HACS, open the menu with three dots at the top right and select **Custom repositories**.
+2. Enter `https://github.com/smurf12345/ha-ego-charger`, choose the type **Integration** and select **Add**.
+3. Search for **EGO Charger**, open it and select **Download**.
+4. Restart Home Assistant.
+</details>
+
+### By hand
+
+1. Download the [latest release](https://github.com/smurf12345/ha-ego-charger/releases/latest).
+2. Copy its folder `custom_components/ego_charger` into the `custom_components` folder of your Home Assistant configuration.
+3. Restart Home Assistant.
+
+## Connect the charger
+
+The charger looks up the name `global.azure-devices-provisioning.net`. You need to make that name lead to:
+- **Home Assistant's** address, for A and C
+- **the other machine's** address, for B
+
+**Best: only for the charger.** Other devices in your home may use the same Microsoft service, and stop working if you redirect them too.
+
+- **AdGuard Home:** add this under **Filters** > **Custom filtering rules**, with your own two addresses. The charger must ask AdGuard directly, not through the router.
   ```
-  ||global.azure-devices-provisioning.net^$client=CHARGER_IP,dnsrewrite=NOERROR;A;HOME_ASSISTANT_IP
+  ||global.azure-devices-provisioning.net^$client=CHARGER_IP,dnsrewrite=NOERROR;A;TARGET_IP
   ```
 
-**Basic: for the whole network.** If your equipment can't limit it to one device:
-- **AdGuard Home:** Filters > DNS rewrites: the name above, and Home Assistant's address.
-- **Pi-hole:** Settings > Local DNS records: the same two values.
+**Basic: for the whole network,** if your equipment can't limit it to one device:
+
+- **AdGuard Home:** **Filters** > **DNS rewrites**, with the name and the address.
+- **Pi-hole:** **Settings** > **Local DNS records**, with the same two values.
 - **Router or firewall:** look for *local DNS record*, *host override* or *static DNS*.
 
-If another smart device stops working afterwards, this is the first thing to undo.
+If another smart device stops working afterwards, undo this first.
 
-If the charger is on a separate network (VLAN), allow it to reach Home Assistant on TCP port 8883. **Never open port 8883 to the internet:** the charger's login can't be checked, so anyone who reaches the port could send false readings.
+If the charger is on a separate network (VLAN), let it reach that address on TCP port 8883.
 
-Then unplug the charger for 10 seconds.
+> **Never open port 8883 to the internet.** The charger's login can't be checked, so anyone who reaches the port could send false readings.
 
-## 3. Add the integration
-Settings > Devices & services > Add integration > **EGO Charger**.
+## Configuration
 
-| Choice | When |
+For B or C, follow the steps in the [pass-through](passthrough/README.md) or [Mosquitto](mosquitto/README.md) guide first. Then add the **EGO Charger** integration with this button:
+
+[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ego_charger)
+
+<details>
+<summary>Manual configuration steps</summary>
+
+1. Go to **Settings** > **Devices & services**.
+2. In the bottom right corner, select **Add integration**.
+3. Search for **EGO Charger** and select it.
+4. Follow the instructions on screen.
+</details>
+
+**How do chargers connect?** Choose **Directly to this integration** for A and B, or **Through my Mosquitto broker** for C.
+
+| Field | What to enter |
 |---|---|
-| **Directly to this integration** | Nothing else uses port 8883 on Home Assistant. Choose this if you can |
-| **Directly, on port 18883, with a pass-through** | Mosquitto must keep port 8883, and you have another machine that is always on. Mosquitto is not touched: [how](passthrough/README.md) |
-| **Through my Mosquitto broker** | Mosquitto must keep port 8883, without a second machine. Advanced, and only tested with simulated chargers: [read this first](mosquitto/README.md) |
+| **Port** (A and B) | `8883` for A. For B, the port the pass-through sends to, such as `18883` |
+| **Accept charger IDs starting with** | Leave `584348` for the known EGO chargers. To try another model, enter the start of its ID. A full ID allows only that charger, and an empty field allows any |
 
-If setup says the port is in use, it is usually the Mosquitto app. If none of your devices use encrypted MQTT, clear port 8883 under the app's *Configuration > Network* and restart it. Ordinary MQTT on 1883 keeps working.
+Then **unplug the charger for 10 seconds.** It should appear within a few minutes, with no battery needed.
 
-**Accept charger IDs starting with** is filled in with `584348` ("XCH"), which fits the known EGO chargers. Change it under *Configure* to try another EGO model, enter a full ID to allow just one charger, or clear it to accept any ID. A refused charger's ID is in the Home Assistant log.
+### Options
 
-## If no charger appears
+To change the accepted IDs later, go to **Settings** > **Devices & services** > **EGO Charger** and select **Configure**. To change the port or the way of connecting, remove the integration and add it again. That resets the values counted since installation.
+
+## Example automation
+
+This sends a message when a charge finishes. Replace the entity and the notify action with yours.
+
+```yaml
+alias: EGO battery is full
+triggers:
+  - trigger: state
+    entity_id: event.ego_charger_1234_activity
+    not_from: unavailable
+    not_to: unavailable
+conditions:
+  - condition: state
+    entity_id: event.ego_charger_1234_activity
+    attribute: event_type
+    state: charge_finished
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      title: Battery full
+      message: >-
+        {{ trigger.to_state.attributes.battery }} is done:
+        {{ trigger.to_state.attributes.added_ah }} Ah in
+        {{ (trigger.to_state.attributes.seconds / 60) | round }} minutes.
+```
+
+*Activity* has these attributes:
+
+| Attribute | Battery inserted | Charge finished |
+|---|---|---|
+| `event_type` | `battery_inserted` | `charge_finished` |
+| `battery`, `battery_id`, `model` | Name, internal ID and model | The same |
+| `added_ah`, `seconds` | | Charge added and length |
+
+## Known limitations
+
+- Monitoring only: the charger can't be controlled.
+- Setting up the charger's Wi-Fi is not possible with this integration.
+- Lifetime counters are missing for some batteries, which send them in a form we can't read yet.
+- Health appears once a battery has been put on the charger while the integration is running.
+- A full battery that you put on doesn't count as a charge.
+- The completion estimate does not foresee pauses to cool the battery.
+- The states *Battery cooling* and *Error* have not been seen on a real charger yet.
+- Two real chargers at once have not been tested, only simulated ones.
+
+How sure we are of each value: [docs/protocol.md](docs/protocol.md).
+
+## Troubleshooting
+
+### Setup says the port is in use
+
+Something else on Home Assistant uses it, most often the Mosquitto app. See [Prerequisites](#prerequisites) for the three ways around that.
+
+### No charger appears
+
 1. Wait 6 minutes, or unplug the charger for 10 seconds.
-2. From a computer on the charger's network, look up `global.azure-devices-provisioning.net`. With a charger-only rule, check the DNS server's log instead: the answer must be Home Assistant's address.
-3. Look for *Refused a login* in the Home Assistant log. That is a charger with a different ID; see the option above.
-4. Turn on debug logging for the integration and look for connections. It also logs every raw message, which contains the IDs of your charger and batteries: remove those before sharing a log.
+2. Check DNS. From a computer on the charger's network, look up `global.azure-devices-provisioning.net`; the answer must be the address you chose. With a rule for the charger only, look in the log of your DNS server instead.
+3. Look in the Home Assistant log for *Refused a login*. That is a charger with another ID. You can allow it under **Configure**.
+4. With the pass-through, check that it prints `connected`.
 
-## Help wanted
-- **Other EGO chargers:** open an issue with the *Another EGO charger* form.
-- **Two real chargers at once:** only tested with simulated ones.
+### The charger is not back after a restart of Home Assistant
 
-## Later
-- Wi-Fi setup without the old app: the message format is known, but it is untested. Probably a small script for a laptop connected to the charger's own hotspot.
-- Lifetime counts for all batteries, and seeing real cooling and error states.
+It usually reconnects within 1 to 5 minutes. If it takes longer than 15 minutes, unplug it for 10 seconds.
 
-## Development
+### Reporting a problem
+
+[Open an issue](https://github.com/smurf12345/ha-ego-charger/issues) and add the diagnostics: **Settings** > **Devices & services** > **EGO Charger**, menu with three dots, **Download diagnostics**. The IDs of your charger and batteries are already replaced in that file.
+
+**Enable debug logging** in the same menu also logs every raw message. Those contain your real IDs, so remove them before you share a log.
+
+## Removing the integration
+
+1. Go to **Settings** > **Devices & services** and select **EGO Charger**.
+2. Select the menu with three dots, then **Delete**.
+3. Remove the DNS rule you added.
+4. If you used them, stop the [pass-through](passthrough/README.md), or undo the [Mosquitto](mosquitto/README.md#undo) changes.
+5. In HACS, open **EGO Charger**, select the menu with three dots, then **Remove**. Restart Home Assistant.
+
+To remove only a battery or charger you no longer have, open its device page and select **Delete** in the menu. It comes back if it reports again.
+
+## Contributing
+
+Most wanted: [reports from other EGO chargers](https://github.com/smurf12345/ha-ego-charger/issues/new?template=other-charger.yml), and from homes with more than one.
+
+Ideas for later: Wi-Fi setup without the old app, switching between the ways of connecting without starting over, and lifetime counters for all batteries.
+
+<details>
+<summary>Running the tests</summary>
+
 ```
 uv venv --python 3.14 && uv pip install 'pytest-homeassistant[bluetooth]==2026.12.3'
 uv run --no-project pytest
 ```
 `tests/broker/` tests the Mosquitto files against the real app software, and runs a throwaway Home Assistant (Linux, no root needed). `tests/replay.py` replays recordings; they hold real IDs, so never commit them.
+</details>
 
-MIT license.
+## License
+
+[MIT](LICENSE)

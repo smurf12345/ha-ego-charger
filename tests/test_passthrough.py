@@ -1,4 +1,4 @@
-"""The pass-through carries bytes both ways, ends both sides together, and survives a missing target."""
+"""The pass-through carries bytes both ways, ends both sides together, and waits for a missing target."""
 import asyncio
 import pathlib
 import socket
@@ -27,11 +27,10 @@ async def test_pass_through():
         sys.executable, str(SCRIPT), str(listen), "127.0.0.1", str(target), stdout=asyncio.subprocess.PIPE)
     try:
         assert b"passing port" in await asyncio.wait_for(p.stdout.readline(), 10)
-        r, w = await asyncio.open_connection("127.0.0.1", listen)  # nobody at the target yet
-        assert await asyncio.wait_for(r.read(), 5) == b""
-        w.close()
+        early = await asyncio.open_connection("127.0.0.1", listen)  # nobody at the target yet
+        await asyncio.sleep(1.5)
         server = await asyncio.start_server(echo, "127.0.0.1", target)
-        pairs = [await asyncio.open_connection("127.0.0.1", listen) for _ in range(2)]
+        pairs = [early, await asyncio.open_connection("127.0.0.1", listen)]
         for n, (r, w) in enumerate(pairs):
             w.write(b"abc%d" % n)
             assert await asyncio.wait_for(r.readexactly(4), 5) == b"%dcba" % n
