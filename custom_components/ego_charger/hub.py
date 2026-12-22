@@ -27,6 +27,7 @@ class Hub:
         self._inserted_at: dict[str, datetime] = {}
         self._online: dict[str, bool] = {}
         self._store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
+        self._save_waiting = False
         self._unsub: CALLBACK_TYPE | None = None
         self.signal_new = f"{DOMAIN}_{entry.entry_id}_new"
 
@@ -50,7 +51,14 @@ class Hub:
             await self.source.stop()
         await self._store.async_save(self._data())
 
+    def _save_soon(self):
+        """A new request would postpone a waiting save, and a charger can report every 5 seconds."""
+        if not self._save_waiting:
+            self._save_waiting = True
+            self._store.async_delay_save(self._data, SAVE_DELAY)
+
     def _data(self):
+        self._save_waiting = False
         return {"chargers": self.chargers, "batteries": self.batteries, "full": self._tracker.full}
 
     def connected(self, client):
@@ -137,7 +145,7 @@ class Hub:
             async_dispatcher_send(self.hass, self.signal("battery", b))
         for kind, data in events:
             async_dispatcher_send(self.hass, self.signal("event", client), kind, data)
-        self._store.async_delay_save(self._data, SAVE_DELAY)
+        self._save_soon()
 
     def _place(self, client, c, battery, events, announced):
         """Note which battery is on the charger. announced: the charger said so itself just now."""

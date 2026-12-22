@@ -444,3 +444,19 @@ async def test_reconfigure_after_a_failed_start(hass, port, tmp_path):
     assert e.state is config_entries.ConfigEntryState.LOADED
     assert await Charger(port, CHARGER_1).connect() == 0
     await hass.config_entries.async_unload(e.entry_id)
+
+
+async def test_saves_while_reports_keep_coming(hass, entry, port, freezer, hass_storage):
+    a = Charger(port, CHARGER_1)
+    await a.connect()
+    key = f"{DOMAIN}.{entry.entry_id}"
+    for i in range(9):  # every 5 seconds, as after a new connection
+        await a.send(hass, status(CHARGER_1, BAT_A, percent=60 + i))
+        freezer.tick(5)
+        async_fire_time_changed(hass, dt_util.utcnow())
+        await hass.async_block_till_done()
+    assert CHARGER_1 in hass_storage[key]["data"]["chargers"]
+    freezer.tick(31)
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert hass_storage[key]["data"]["chargers"][CHARGER_1]["status"]["percent"] == 68  # the last one too
