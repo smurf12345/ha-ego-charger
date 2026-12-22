@@ -216,6 +216,52 @@ async def test_both_finish_forms_and_a_full_battery(hass, entry, port):
     assert val(hass, "sensor", CHARGER_1, "last_charge_current") == "5.8"  # over the whole charge
 
 
+async def test_finish_estimate(hass, entry, port, freezer):
+    a = Charger(port, CHARGER_1)
+    await a.connect()
+
+    def shown():
+        return val(hass, "sensor", CHARGER_1, "complete_at"), val(hass, "sensor", CHARGER_1, "time_left")
+
+    async def charge(final):
+        """The real 10 Ah charge: a report every 5 minutes."""
+        first = None
+        await a.send(hass, battery_totals(BAT_A) + history(BAT_A))
+        assert shown() == ("unknown", "unknown")
+        for amps, held, cell in ((9.9, 3.9, 3.93), (9.9, 4.7, 4.03), (9.9, 5.4, 4.14), (5.7, 6.1, 4.18), (2.9, 6.5, 4.18),
+                                 (1.7, 6.7, 4.18), (1.1, 6.8, 4.18)):
+            await a.send(hass, status(CHARGER_1, BAT_A, "charging", 50, 58.0, amps, held=held, cell=cell))
+            first = first or shown()
+            before = int(shown()[1])
+            freezer.tick(timedelta(minutes=2, seconds=30))
+            async_fire_time_changed(hass, dt_util.utcnow())
+            await hass.async_block_till_done()
+            assert before - int(shown()[1]) in (2, 3)  # counts down between reports
+            freezer.tick(timedelta(minutes=2, seconds=33))
+        await a.send(hass, finished(CHARGER_1, BAT_A, 3.8, final, steady=900, fading=1470))
+        assert shown() == ("unknown", "unknown")
+        return int(first[1])
+
+    saved = entry.runtime_data.batteries
+    assert await charge(31) == pytest.approx(35, abs=2)
+    assert "curve" not in saved[NAME_A]  # not until the charger says it is full
+    await a.send(hass, status(CHARGER_1, BAT_A, "charged", 95, amps=0, held=6.9, cell=4.18))
+    assert len(saved[NAME_A]["curve"]) == 6 and saved[NAME_A]["end_ah"] == 6.9
+    await a.send(hass, status(CHARGER_1))
+    assert await charge(32) == pytest.approx(35, abs=1)
+
+    old = saved[NAME_A]["curve"]
+    await a.send(hass, status(CHARGER_1), status(CHARGER_2))  # taken off before "charged": learn nothing
+    await a.send(hass, battery_totals(BAT_A), status(CHARGER_1, BAT_A, "charging", 80, 58.0, 5.0, held=6, cell=4.18))
+    assert saved[NAME_A]["curve"] == old
+    was = shown()
+    assert was[0] != "unknown"
+    assert await hass.config_entries.async_reload(entry.entry_id)  # a restart during a charge
+    await hass.async_block_till_done()
+    assert shown() == was
+    assert entry.runtime_data.batteries[NAME_A]["curve"] == old
+
+
 async def test_finish_packed_with_other_messages(hass, entry, port):
     a = Charger(port, CHARGER_1)
     await a.connect()

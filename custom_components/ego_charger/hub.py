@@ -11,6 +11,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_ID_PREFIX, DEFAULT_ID_PREFIX, DOMAIN, EVENT_FINISHED, EVENT_INSERTED, OFFLINE_AFTER
 from .decoder import Tracker
+from .estimate import TOP_CELL_VOLTS, learn_curve, seconds_left
 
 _LOGGER = logging.getLogger(__name__)
 SAVE_DELAY = 30
@@ -59,7 +60,7 @@ class Hub:
     @callback
     def _check_online(self, _now):
         for c in self.chargers:
-            if (now := self.connected(c)) != self._online.get(c):
+            if (now := self.connected(c)) != self._online.get(c) or self.complete_at(c):  # minutes count down
                 self._online[c] = now
                 async_dispatcher_send(self.hass, self.signal("charger", c))
                 if b := self.chargers[c]["battery"]:
@@ -70,6 +71,10 @@ class Hub:
         c = self.chargers[client]
         s = c.get("status")
         return s if s and self.connected(client) and s["battery_id"] == c.get("battery") else None
+
+    def complete_at(self, client):
+        """When the charge should be done, or None."""
+        return dt_util.parse_datetime(self.chargers[client].get("complete_at") or "") if self.live(client) else None
 
     def live_battery(self, battery):
         """The last status about this battery while it is on a charger, or None."""
@@ -139,6 +144,8 @@ class Hub:
         known = "status" in c or "battery_seen" in c
         changed = battery != c["battery"]
         c["battery"], c["battery_seen"] = battery, True
+        if changed or announced:
+            c["complete_at"], c["points"], c["learning"] = None, [], None
         if not battery:
             return
         now, last = dt_util.utcnow(), self._inserted_at.get(client)
@@ -154,6 +161,28 @@ class Hub:
         c["status"] = m
         if m["battery_id"]:
             self.batteries[m["battery_id"]]["last_percent"] = m["percent"]
+            self._estimate(c, m, self.batteries[m["battery_id"]])
+
+    def _estimate(self, c, m, b):
+        now, points = dt_util.utcnow(), c.setdefault("points", [])
+        c["complete_at"] = None
+        if m["state"] == "charging":
+            left = seconds_left(m, b.get("curve"), b.get("end_ah"))
+            if left is not None:
+                c["complete_at"] = (now + timedelta(seconds=left + 30)).replace(second=0, microsecond=0).isoformat()
+            if m["amps"] > 0 and (not points or now.timestamp() - points[-1][0] >= 60):
+                points.append([now.timestamp(), m["amps"], m["cell_max_volts"]])
+        elif m["state"] == "charged" and c.get("learning"):  # only a charge that really ended full
+            b["curve"], b["end_ah"], c["learning"] = c["learning"], m["charge_ah"], None
+
+    def _learn(self, c, m):
+        """A finished charge shows how this battery's current fades."""
+        now, points = dt_util.utcnow().timestamp(), c.get("points") or []
+        seen = [[amps, now - t] for t, amps, volts in points if volts >= TOP_CELL_VOLTS]
+        steady = [amps for t, amps, volts in points if volts < TOP_CELL_VOLTS]
+        if m["steady_seconds"] > 60 and steady:
+            seen.append([max(steady), m["fading_seconds"]])
+        c["learning"], c["points"], c["complete_at"] = learn_curve(seen), [], None
 
     def _on_battery_totals(self, client, c, m, events):
         if m["battery_id"]:
@@ -172,6 +201,8 @@ class Hub:
         last = c.get("finished")
         if last and (last["start"], last["battery_id"]) == (m["start"], m["battery_id"]):
             return  # the same charge, sent again
+        if m["battery_id"] == c["battery"]:
+            self._learn(c, m)
         c["finished"] = m | {"received": dt_util.utcnow().isoformat()}
         c["delivered_ah"] = round(c["delivered_ah"] + m["added_ah"], 1)
         c["charges_seen"] += 1

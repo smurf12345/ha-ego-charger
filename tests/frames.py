@@ -24,14 +24,14 @@ def charger_bytes(client):
     return bytes(b)
 
 
-def status(client, battery=None, mode="charging", percent=50, volts=55.0, amps=2.0, rated=10.0):
+def status(client, battery=None, mode="charging", percent=50, volts=55.0, amps=2.0, rated=10.0, held=3.0, cell=4.0):
     f = bytearray(48)
     f[:4] = b"\x55\xaa\x30\x11"
     f[21:26], f[37:47] = CLOCK, charger_bytes(client)
     if battery:
         f[5] = {"charging": 4, "cooling": 8, "charged": 12, "standby": 0, "error": 2}[mode]
-        f[10:12], f[12], f[13], f[14] = _w(round(volts * 100)), 30, percent, 70
-        f[15:17], f[17:19], f[26], f[27:37] = _w(round(amps * 10)), _w(400), round(rated * 10), battery
+        f[10:12], f[12], f[13], f[14] = _w(round(volts * 100)), round(held * 10), percent, 70
+        f[15:17], f[17:19], f[26], f[27:37] = _w(round(amps * 10)), _w(round(cell * 100)), round(rated * 10), battery
     f[47] = crc8(f[:47])
     return bytes(f)
 

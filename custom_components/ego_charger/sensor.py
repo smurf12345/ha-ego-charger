@@ -51,6 +51,11 @@ def _on_charger(key):
     return lambda hub, i, d: (hub.live_battery(i) or {}).get(key)
 
 
+def _minutes_left(hub, i, d):
+    t = hub.complete_at(i)
+    return max(0, round((t - dt_util.utcnow()).total_seconds() / 60)) if t else None
+
+
 def _health(hub, i, d):
     return round(100 * d["full_ah"] / d["rated_ah"]) if d.get("full_ah") and d.get("rated_ah") else None
 
@@ -74,6 +79,8 @@ CHARGER = (
     _sensor("current", _live("amps"), D.CURRENT, A, live=True),
     _sensor("power", _power, D.POWER, UnitOfPower.WATT, live=True),
     _sensor("charge_held", _live("charge_ah"), unit=AH, live=True),
+    _sensor("complete_at", lambda h, i, d: h.complete_at(i), D.TIMESTAMP, state=None, live=True),
+    _sensor("time_left", _minutes_left, D.DURATION, UnitOfTime.MINUTES, live=True),
     _sensor("temperature", _live("temp_f"), D.TEMPERATURE, F, live=True, suggested_display_precision=0),
     _sensor("cell_voltage", _live("cell_max_volts"), D.VOLTAGE, V, live=True, entity_category=DIAG),
     _sensor("battery", _battery, state=None, live=True),

@@ -7,13 +7,14 @@ Local monitoring for EGO Power+ battery chargers with Wi-Fi. EGO's old app and c
 It only monitors. No start, stop or charge-limit command is known.
 
 ## What you get
-**Each charger:** state, battery level, voltage, current, power, charge held, temperature, which battery is on it, and the last charge (when, how long, how much). Several chargers are fine; each appears by itself on its first report.
+**Each charger:** state, battery level, voltage, current, power, charge held, when the charge should be complete, temperature, which battery is on it, and the last charge (when, how long, how much). Several chargers are fine; each appears by itself on its first report.
 
 **Each battery,** whichever charger it is on: battery level and charge held while it is on a charger, the last known level, health, full and rated capacity, lifetime charges and uses, charging time, first and last use, and equivalent full cycles counted from installation.
 
 **For automations:** the *Activity* event fires on *Battery inserted* and *Charge finished*, both within seconds.
 
 Good to know:
+- *Charge complete at* and *Time remaining* are estimates, corrected at every report. Checked against four charges (4, 5 and 10 Ah) they were at most about 2 minutes off, but the formula was fitted to those same batteries, so expect more with yours. After each full charge the integration learns how that battery's current fades. Pauses to cool down are not foreseen.
 - A battery's *Battery level* and *Charge held* are *Unknown* when it is not on a charger, because nothing can read it then. *Battery Level (Last Known)* keeps the last reading, so it does not notice use.
 - Batteries are named by size, model and the last digits of their internal ID, such as *5.0 Ah BA2800T 1234*. That ID is not the serial number on the label. The size appears with the first report.
 - Rename a battery on its device page and *Battery on charger* and the events use your name, from the next report on.

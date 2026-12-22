@@ -184,6 +184,12 @@
       },
       "last_percent": {
         "name": "Battery Level (Last Known)"
+      },
+      "complete_at": {
+        "name": "Charge complete at"
+      },
+      "time_left": {
+        "name": "Time remaining"
       }
     },
     "binary_sensor": {
